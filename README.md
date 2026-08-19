@@ -39,4 +39,4 @@ scripts/convert-tree.sh --jobs 8 input-directory output-directory
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
-decisions.
+decisions and [`CHANGELOG.md`](CHANGELOG.md) for release notes.
