@@ -39,6 +39,10 @@ scripts/compare-reference.sh test-data/minimal.cif
 scripts/convert-tree.sh --jobs 8 input-directory output-directory
 zig build run -- zaf-analyze model.cif.zst
 scripts/benchmark-zaf-coordinates.sh model.cif.zst
+zig build run -- zaf-encode --preset minimal model.cif.zst model.zaf
+zig build run -- zaf-inspect model.zaf
+zig build run -- zaf-decode model.zaf model.minimal.cif
+scripts/benchmark-zaf-codec.sh model.cif.zst
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
@@ -48,4 +52,8 @@ The experimental, non-BCIF AlphaFold 2 profile is documented in
 [`docs/zaf-v1.md`](docs/zaf-v1.md).  Its current corpus evidence and exact
 integer predictor measurements are in
 [`docs/zaf-corpus-analysis.md`](docs/zaf-corpus-analysis.md).  This is a design
-and validation phase; `.zaf` is not yet a stable or released wire format.
+and validation phase; `.zaf` is an alpha format without a stable compatibility
+promise.
+The currently implemented experimental minimal byte layout is described in
+[`docs/zaf-format.md`](docs/zaf-format.md). Lossy encoding always requires the
+explicit `--preset minimal` option.

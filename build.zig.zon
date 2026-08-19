@@ -1,8 +1,8 @@
 .{
     .name = .zbcif,
-    .version = "0.1.0",
+    .version = "0.2.0-alpha.1",
     .fingerprint = 0xbe105101d7f7785f,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{},
-    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "CHANGELOG.md" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "scripts", "test-data", "README.md", "CHANGELOG.md" },
 }

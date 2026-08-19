@@ -1,8 +1,8 @@
 # ZAF v1 design draft
 
-Status: experimental, pre-implementation.  This document fixes the decisions
-needed by the predicate analyzer and benchmark harness; it is not yet a stable
-wire-format specification.
+Status: experimental implementation. This document records profile decisions;
+the current minimal byte layout is in [`zaf-format.md`](zaf-format.md). It is
+not yet a stable wire-format specification.
 
 ## Purpose and scope
 
@@ -32,6 +32,8 @@ A v1 input must have:
   1, and no formal charges;
 - finite plain-decimal coordinates that can be represented as signed 64-bit
   scaled integers.
+- residue-constant `_atom_site.B_iso_or_equiv` in the range 0--100 and an exact
+  numeric match to the ModelCIF local pLDDT rows.
 
 Version 1 intentionally rejects missing standard-AA atoms rather than silently
 inventing them or introducing an exception stream.  Evidence from the input
@@ -108,8 +110,9 @@ implemented as a versioned table and tested for exhaustive classification.
 
 ## Containers
 
-The first implementation targets a self-contained `.zaf` file with tentative
-magic `ZAF\x01`.  Dataset-level shared templates and indexes are a separate
+The first implementation provides a self-contained `.zaf` minimal file with
+magic `ZAF\x01`, exact coordinate and pLDDT streams, an explicit omission
+manifest, and a CRC-32 checksum. Dataset-level shared templates and indexes are a separate
 collection container and must not be required to decode a standalone file.
 Their design follows standalone codec and corpus benchmarks.
 

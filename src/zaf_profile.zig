@@ -21,7 +21,10 @@ pub const Issue = enum {
     sequence_mismatch,
     invalid_coordinate,
     coordinate_overflow,
+    invalid_confidence,
     b_factor_not_residue_constant,
+    missing_local_confidence,
+    local_confidence_mismatch,
 };
 
 pub const issue_count = @typeInfo(Issue).@"enum".fields.len;
@@ -117,6 +120,8 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
     defer chain_entities.deinit();
     var seen_chains = std.StringHashMap(void).init(scratch);
     defer seen_chains.deinit();
+    var residue_confidence = std.StringHashMap(ConfidenceRef).init(scratch);
+    defer residue_confidence.deinit();
     try loadSequenceMaps(block, &sequence, &chain_entities, &report);
 
     if (report.atoms == 0) {
@@ -156,6 +161,11 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
             residue_comp = comp;
             residue_atom_index = 0;
             residue_b = text(columns.b_factor, row);
+            const confidence = parsePlainDecimal(residue_b);
+            if (confidence == null or !decimalInRange(residue_b, 0, 100))
+                report.add(.invalid_confidence);
+            const confidence_key = try sequenceKey(scratch, chain, seq);
+            try residue_confidence.put(confidence_key, .{ .comp = comp, .value = residue_b });
         } else if (!std.mem.eql(u8, residue_comp, comp)) {
             report.add(.atom_topology_mismatch);
         }
@@ -217,6 +227,7 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
         analyzeCoordinate(&report, text(columns.z, row));
     }
     if (last_chain != null) finishResidue(&report, residue_comp, residue_atom_index);
+    try validateLocalConfidence(block, &residue_confidence, report.residues, &report);
 
     report.coordinate_scale = pow10(report.coordinate_decimal_places) orelse {
         report.add(.coordinate_overflow);
@@ -279,6 +290,92 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
         }
     }
     return report;
+}
+
+const ConfidenceRef = struct { comp: []const u8, value: []const u8 };
+
+fn validateLocalConfidence(
+    block: model.DataBlock,
+    residues: *const std.StringHashMap(ConfidenceRef),
+    residue_count: usize,
+    report: *Report,
+) !void {
+    const metric = block.category("ma_qa_metric") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const metric_id = metric.column("id") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const metric_name = metric.column("name") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const metric_mode = metric.column("mode") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    var plddt_id: ?[]const u8 = null;
+    for (0..metric.rowCount()) |row| {
+        if (std.mem.eql(u8, text(metric_name, row), "pLDDT") and
+            std.mem.eql(u8, text(metric_mode, row), "local"))
+        {
+            plddt_id = text(metric_id, row);
+            break;
+        }
+    }
+    const expected_metric_id = plddt_id orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+
+    const local = block.category("ma_qa_metric_local") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const asym = local.column("label_asym_id") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const comp = local.column("label_comp_id") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const seq = local.column("label_seq_id") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const id = local.column("metric_id") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    const value = local.column("metric_value") orelse {
+        report.add(.missing_local_confidence);
+        return;
+    };
+    var matched: usize = 0;
+    var seen = std.StringHashMap(void).init(residues.allocator);
+    defer seen.deinit();
+    var key_buffer: [128]u8 = undefined;
+    for (0..local.rowCount()) |row| {
+        if (!std.mem.eql(u8, text(id, row), expected_metric_id)) continue;
+        matched += 1;
+        const key = sequenceKeyBuffer(&key_buffer, text(asym, row), text(seq, row)) orelse {
+            report.add(.local_confidence_mismatch);
+            continue;
+        };
+        if (seen.contains(key)) report.add(.local_confidence_mismatch);
+        try seen.put(try residues.allocator.dupe(u8, key), {});
+        const expected = residues.get(key) orelse {
+            report.add(.local_confidence_mismatch);
+            continue;
+        };
+        if (!std.mem.eql(u8, expected.comp, text(comp, row)) or
+            !decimalEqual(expected.value, text(value, row)))
+            report.add(.local_confidence_mismatch);
+    }
+    if (matched != residue_count) report.add(.local_confidence_mismatch);
 }
 
 fn loadSequenceMaps(
@@ -423,6 +520,14 @@ fn decimalEqual(left: []const u8, right: []const u8) bool {
     return left_scaled == right_scaled;
 }
 
+fn decimalInRange(input: []const u8, min: i64, max: i64) bool {
+    const parsed = parsePlainDecimal(input) orelse return false;
+    const scale = pow10(parsed.places) orelse return false;
+    const minimum = std.math.mul(i64, min, @intCast(scale)) catch return false;
+    const maximum = std.math.mul(i64, max, @intCast(scale)) catch return false;
+    return parsed.coefficient >= minimum and parsed.coefficient <= maximum;
+}
+
 pub fn pow10(exponent: u8) ?u64 {
     var result: u64 = 1;
     for (0..exponent) |_| result = std.math.mul(u64, result, 10) catch return null;
@@ -487,6 +592,30 @@ pub fn atomTopology(comp: []const u8) ?[]const []const u8 {
     if (std.mem.eql(u8, comp, "TYR")) return &tyr;
     if (std.mem.eql(u8, comp, "VAL")) return &val;
     return null;
+}
+
+pub fn residueCode(comp: []const u8) ?u8 {
+    const names = [_][]const u8{
+        "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "ILE",
+        "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
+    };
+    for (names, 0..) |name, code| {
+        if (std.mem.eql(u8, comp, name)) return @intCast(code);
+    }
+    return null;
+}
+
+pub fn residueName(code: u8) ?[]const u8 {
+    const names = [_][]const u8{
+        "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "ILE",
+        "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
+    };
+    return if (code < names.len) names[code] else null;
+}
+
+pub fn residueLetter(code: u8) ?u8 {
+    const letters = "ARNDCQEGHILKMFPSTWYV";
+    return if (code < letters.len) letters[code] else null;
 }
 
 pub fn classifyCategory(name: []const u8) ?FeatureGroup {

@@ -79,3 +79,35 @@ requested metadata, a manifest, and framing.
   versioned so a later corpus-proven predictor can be added.
 - Continue treating dataset-shared metadata templates as a collection-layer
   optimization, not a requirement for decoding standalone `.zaf` files.
+
+## Experimental minimal codec result
+
+The self-contained minimal codec was subsequently run over all 1,000 files in
+heterodimer batch 0. Every file encoded, decoded, passed the Zig profile
+analyzer again, and passed the separate Python semantic verifier for atom
+identity, exact `Decimal` coordinates, sequence/entity mapping, and local
+pLDDT.
+
+| Batch-0 representation | Total bytes | Relative to zstd source |
+| --- | ---: | ---: |
+| source CIF zstd files | 31,542,846 | 100.00% |
+| current zbcif BinaryCIF | 65,958,512 | 209.11% |
+| current zbcif BinaryCIF + zstd-19 | 17,017,574 | 53.95% |
+| ZAF minimal | 7,983,064 | 25.31% |
+| ZAF minimal + zstd-19 | 7,530,771 | 23.87% |
+
+ZAF minimal plus zstd-19 is 44.25% of the corresponding full BinaryCIF plus
+zstd-19 size. Most ZAF bytes are already packed coordinate residuals, so outer
+zstd reduces the raw ZAF batch by only 5.67%.
+
+For the held-out 3,104-atom heterodimer, the complete self-contained minimal
+file is 19,556 bytes raw and 18,315 bytes with zstd-19, versus 85,947 and 29,666
+bytes for full BinaryCIF respectively. The largest structure in the sampled
+homodimer set (2,548 residues, 19,796 atoms) also passed independent exact
+round-trip verification; its source CIF zstd is 390,285 bytes and raw minimal
+ZAF is 124,475 bytes.
+
+These comparisons are intentionally labeled `minimal`: the size reduction
+includes explicitly manifested metadata omission and must not be presented as
+an archive-semantic comparison. `archive` and `arena` presets remain future
+work.
