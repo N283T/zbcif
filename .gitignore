@@ -1,0 +1,11 @@
+.DS_Store
+.zig-cache/
+zig-out/
+
+# Large conversion inputs and outputs
+data/
+work/
+results/
+*.bcif
+*.bcif.gz
+*.bcif.zst
