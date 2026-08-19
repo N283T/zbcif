@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Experimental AF2-only ZAF v1 eligibility analysis, built-in standard
+  amino-acid topology, metadata feature classification, and exact
+  scaled-integer coordinate predictor benchmark streams.
+- Transparent zstd input plus independent predictor verification and corpus
+  benchmark documentation. No stable `.zaf` wire format is released yet.
+
 ## [0.1.0] - 2026-08-19
 
 ### Added

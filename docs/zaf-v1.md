@@ -1,0 +1,125 @@
+# ZAF v1 design draft
+
+Status: experimental, pre-implementation.  This document fixes the decisions
+needed by the predicate analyzer and benchmark harness; it is not yet a stable
+wire-format specification.
+
+## Purpose and scope
+
+ZAF is a lossless, profile-driven representation of AlphaFold 2 structure
+models.  It is deliberately not a BinaryCIF extension.  Version 1 accepts one
+AF2/AF-Multimer model made only from the 20 standard amino acids, with no
+ligands, non-standard components, alternate locations, insertion codes, or
+hydrogens.
+
+"Lossless coordinates" means that each input `_atom_site.Cartn_{x,y,z}` value
+has exactly the same decimal numeric value after decoding.  ZAF must not use
+coordinate quantization, torsion reconstruction, floating-point prediction, or
+any other operation that can change a coordinate.  CIF whitespace, quoting,
+and redundant trailing zeroes are outside this guarantee.
+
+## v1 eligibility predicate
+
+A v1 input must have:
+
+- exactly one data block and one model (`pdbx_PDB_model_num = 1`);
+- only `ATOM` rows for the 20 standard amino acids;
+- complete heavy-atom topology in the AlphaFold atom order built into the
+  profile;
+- sequence/component, chain/entity, atom name/element, and author/label
+  mappings that agree with the reconstructable values;
+- sequential atom IDs, no alternate locations or insertion codes, occupancy
+  1, and no formal charges;
+- finite plain-decimal coordinates that can be represented as signed 64-bit
+  scaled integers.
+
+Version 1 intentionally rejects missing standard-AA atoms rather than silently
+inventing them or introducing an exception stream.  Evidence from the input
+corpora can justify adding an explicit exception bitmap in a later compatible
+profile version.
+
+## Coordinate representation
+
+The file records a power-of-ten scale selected per file from the greatest
+number of fractional digits present in any coordinate.  Each coordinate is
+converted by decimal parsing directly to a signed scaled integer; binary
+floating point is never involved.  For example, at scale 1000, `-1.2` becomes
+`-1200` and `-1.200` also becomes `-1200`.
+
+Predictors operate only on these integers.  The initial benchmark compares raw
+integers, axis-wise delta, axis-wise second-order delta, and residue-reset
+axis-wise delta.  A predictor is accepted only if integer decode reproduces
+every scaled integer exactly.  Bit packing and an outer compressor may reduce
+bytes but may not alter values.
+
+## Reconstructed and retained data
+
+The small built-in AF2 profile contains only:
+
+- the 20 amino-acid one-letter/three-letter mapping and heavy-atom topology;
+- atom-name to element rules;
+- deterministic recipes for atom IDs, label/auth duplicates, entity/chain
+  mappings, occupancy, model number, and residue-broadcast pLDDT;
+- a profile and wire-format version.
+
+The ModelCIF dictionary is a development-time validation reference and is not a
+runtime dependency or embedded payload.
+
+Metadata that is not derivable is governed by feature groups.  The provisional
+presets are:
+
+- `archive`: retain every non-reconstructable CIF value, giving semantic CIF
+  round-trip losslessness (category/column names, row order, numeric or string
+  value semantics, and `.` versus `?`; not source whitespace, quoting, or an
+  equivalent numeric lexical spelling such as `1.0` versus `1.00`);
+- `arena`: retain identifiers, sequences/chains, local and global confidence,
+  and cross-references; drop provenance prose, citations, software, protocol,
+  and secondary-structure annotations only when recorded in the manifest;
+- `minimal`: retain sequence, chain boundaries, exact coordinates, and local
+  confidence only.
+
+`--keep` and `--drop` overrides will name feature groups, not raw implementation
+fields.  Every non-archive file carries a manifest of omitted groups.  Unknown
+categories or columns cause `archive` encoding to fail until they can be stored
+opaquely; they must never be discarded implicitly.
+
+The exact category-to-feature mapping remains provisional until corpus analysis
+is complete.
+
+The 34-category NVIDIA profile currently maps as follows.  A category can have
+a reconstructable structural projection plus retained optional fields; for
+example, `_entity` IDs are reconstructed while its descriptions belong to
+`identifiers`.
+
+| Feature group | NVIDIA categories | `archive` | `arena` | `minimal` |
+| --- | --- | --- | --- | --- |
+| structural recipe | `_chem_comp`, `_struct_asym`, `_atom_type`, `_entity_poly_seq`, `_atom_site`, `_pdbx_poly_seq_scheme` | recipe + exceptions | recipe | recipe |
+| identifiers | `_entry`, `_entity`, `_entity_poly`, `_ma_data`, `_ma_model_list` | keep | keep | drop optional fields |
+| cross references | `_struct_ref`, `_struct_ref_seq`, `_database_2`, `_ma_target_ref_db_details`, `_ma_target_entity`, `_ma_target_entity_instance` | keep | keep | drop |
+| confidence | `_ma_qa_metric`, `_ma_qa_metric_global`, `_ma_qa_metric_local` | keep | keep | local pLDDT only |
+| provenance | `_audit_conform`, `_pdbx_data_usage`, `_pdbx_database_status`, `_pdbx_audit_revision_history`, `_pdbx_audit_revision_details`, `_audit_author` | keep | drop | drop |
+| citations | `_citation`, `_citation_author` | keep | drop | drop |
+| software/protocol | `_software`, `_ma_software_group`, `_ma_software_parameter`, `_ma_protocol_step` | keep | drop | drop |
+| secondary structure | `_struct_conf_type`, `_struct_conf` | keep | drop | drop |
+
+This table is exhaustive for the measured corpus signature.  Categories outside
+it are unknown input, not an implied drop.  Before encoder work, the mapping is
+implemented as a versioned table and tested for exhaustive classification.
+
+## Containers
+
+The first implementation targets a self-contained `.zaf` file with tentative
+magic `ZAF\x01`.  Dataset-level shared templates and indexes are a separate
+collection container and must not be required to decode a standalone file.
+Their design follows standalone codec and corpus benchmarks.
+
+## Development gates
+
+1. Run the read-only predicate analyzer over independent heterodimer and
+   homodimer corpora and publish rejection reasons.
+2. Benchmark coordinate candidates against current BinaryCIF integer Delta and
+   outer zstd using identical inputs.
+3. Add encode/decode and exact integer/semantic round-trip tests before treating
+   the draft layout as a wire specification.
+4. Validate a held-out corpus independently; do not use successful decoding by
+   the encoder itself as the only oracle.
