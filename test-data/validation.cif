@@ -1,0 +1,15 @@
+data_validation
+_entry.id VALIDATION
+_entry.note
+;A multiline value used by the independent round-trip harness.
+The second line contains spaces and # is not a comment here.
+;
+loop_
+_test.id
+_test.integer
+_test.decimal
+_test.text
+_test.not_applicable
+_test.unknown
+one 1 1.250 'alpha beta' . ?
+two -2 -0.50 gamma ? .

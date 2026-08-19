@@ -9,3 +9,7 @@ results/
 *.bcif
 *.bcif.gz
 *.bcif.zst
+
+# Python validation helpers
+__pycache__/
+*.pyc
