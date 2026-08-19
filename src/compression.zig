@@ -23,6 +23,15 @@ pub fn gunzipAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
     return output.toOwnedSlice();
 }
 
+pub fn unzstdAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
+    var source: Io.Reader = .fixed(input);
+    var decompressor: std.compress.zstd.Decompress = .init(&source, &.{}, .{});
+    var output: Io.Writer.Allocating = .init(allocator);
+    errdefer output.deinit();
+    _ = try decompressor.reader.streamRemaining(&output.writer);
+    return output.toOwnedSlice();
+}
+
 test "gzip round trip" {
     const input = "BinaryCIF BinaryCIF BinaryCIF BinaryCIF";
     const compressed = try gzipAlloc(std.testing.allocator, input);
@@ -30,4 +39,12 @@ test "gzip round trip" {
     const restored = try gunzipAlloc(std.testing.allocator, compressed);
     defer std.testing.allocator.free(restored);
     try std.testing.expectEqualStrings(input, restored);
+}
+
+test "zstd decompression" {
+    // RFC 8878 single-segment frame containing "hello" as a raw block.
+    const compressed = [_]u8{ 0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x05, 0x29, 0x00, 0x00, 'h', 'e', 'l', 'l', 'o' };
+    const restored = try unzstdAlloc(std.testing.allocator, &compressed);
+    defer std.testing.allocator.free(restored);
+    try std.testing.expectEqualStrings("hello", restored);
 }

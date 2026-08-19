@@ -20,6 +20,7 @@ See [`docs/prior-art.md`](docs/prior-art.md) for locally available BinaryCIF ref
   encodings;
 - semantic mmCIF writing with safe quoting and multiline handling;
 - transparent `.gz` input and output;
+- transparent `.zst` input (including the NVIDIA AF2 corpus layout);
 - inspection and bidirectional mmCIF/BinaryCIF conversion commands.
 
 The writer is schema-free and preserves exact integer/fixed-point values while
@@ -36,7 +37,15 @@ zig build run -- convert input.cif.gz output.bcif.gz
 zig build run -- convert input.bcif.gz output.cif.gz
 scripts/compare-reference.sh test-data/minimal.cif
 scripts/convert-tree.sh --jobs 8 input-directory output-directory
+zig build run -- zaf-analyze model.cif.zst
+scripts/benchmark-zaf-coordinates.sh model.cif.zst
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
 decisions and [`CHANGELOG.md`](CHANGELOG.md) for release notes.
+
+The experimental, non-BCIF AlphaFold 2 profile is documented in
+[`docs/zaf-v1.md`](docs/zaf-v1.md).  Its current corpus evidence and exact
+integer predictor measurements are in
+[`docs/zaf-corpus-analysis.md`](docs/zaf-corpus-analysis.md).  This is a design
+and validation phase; `.zaf` is not yet a stable or released wire format.

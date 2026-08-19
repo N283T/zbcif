@@ -43,6 +43,61 @@ fn run(init: std.process.Init) !void {
         return;
     }
 
+    if (std.mem.eql(u8, args[1], "zaf-analyze") and args.len == 3) {
+        const input = try readInput(init, allocator, args[2]);
+        var document = try parseInput(allocator, args[2], input);
+        defer document.deinit();
+        const report = try zbcif.zaf_profile.analyze(allocator, document);
+
+        var stdout_buffer: [4096]u8 = undefined;
+        var stdout_file_writer: Io.File.Writer = .init(.stdout(), init.io, &stdout_buffer);
+        const stdout = &stdout_file_writer.interface;
+        defer stdout.flush() catch {};
+        try stdout.print(
+            "eligible: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nscaled_coordinate_range: {d}..{d}\ncoordinate_varint_raw_bytes: {d}\ncoordinate_varint_axis_delta_bytes: {d}\ncoordinate_varint_axis_delta2_bytes: {d}\ncoordinate_varint_residue_delta_bytes: {d}\n",
+            .{
+                if (report.eligible()) "yes" else "no",
+                report.chains,
+                report.residues,
+                report.atoms,
+                report.coordinate_scale,
+                report.scaled_coordinate_min,
+                report.scaled_coordinate_max,
+                report.coordinate_varint_raw_bytes,
+                report.coordinate_varint_axis_delta_bytes,
+                report.coordinate_varint_axis_delta2_bytes,
+                report.coordinate_varint_residue_delta_bytes,
+            },
+        );
+        for (std.enums.values(zbcif.zaf_profile.Issue)) |issue| {
+            const count = report.count(issue);
+            if (count != 0) try stdout.print("issue.{s}: {d}\n", .{ @tagName(issue), count });
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, args[1], "zaf-coordinate-stream") and args.len == 5) {
+        const predictor = std.meta.stringToEnum(zbcif.zaf_coordinates.Predictor, args[2]) orelse {
+            try stderr.writeAll("predictor must be raw, axis_delta, or axis_delta2\n");
+            return error.InvalidArguments;
+        };
+        const input = try readInput(init, allocator, args[3]);
+        var document = try parseInput(allocator, args[3], input);
+        defer document.deinit();
+        var encoded = try zbcif.zaf_coordinates.encode(allocator, document, predictor);
+        defer encoded.deinit();
+        const file = try Io.Dir.cwd().createFile(init.io, args[4], .{});
+        defer file.close(init.io);
+        var file_buffer: [64 * 1024]u8 = undefined;
+        var file_writer: Io.File.Writer = .init(file, init.io, &file_buffer);
+        try file_writer.interface.writeAll(encoded.bytes);
+        try file_writer.interface.flush();
+        try stderr.print("atoms={d} scale={d} bytes={d}\n", .{
+            encoded.atom_count, encoded.scale, encoded.bytes.len,
+        });
+        return;
+    }
+
     if (std.mem.eql(u8, args[1], "convert") and args.len == 4) {
         const input = try readInput(init, allocator, args[2]);
         var document = try parseInput(allocator, args[2], input);
@@ -78,13 +133,20 @@ fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const
     const bytes = try Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(std.math.maxInt(usize)));
     return if (std.mem.endsWith(u8, path, ".gz"))
         zbcif.compression.gunzipAlloc(allocator, bytes)
+    else if (std.mem.endsWith(u8, path, ".zst"))
+        zbcif.compression.unzstdAlloc(allocator, bytes)
     else
         bytes;
 }
 
 fn parseInput(allocator: std.mem.Allocator, path: []const u8, bytes: []const u8) !zbcif.Document {
-    const without_gzip = if (std.mem.endsWith(u8, path, ".gz")) path[0 .. path.len - 3] else path;
-    return if (std.mem.endsWith(u8, without_gzip, ".bcif"))
+    const uncompressed_path = if (std.mem.endsWith(u8, path, ".gz"))
+        path[0 .. path.len - 3]
+    else if (std.mem.endsWith(u8, path, ".zst"))
+        path[0 .. path.len - 4]
+    else
+        path;
+    return if (std.mem.endsWith(u8, uncompressed_path, ".bcif"))
         zbcif.bcif_reader.parse(allocator, bytes)
     else
         zbcif.mmcif.parse(allocator, bytes);
@@ -93,7 +155,9 @@ fn parseInput(allocator: std.mem.Allocator, path: []const u8, bytes: []const u8)
 fn usage(writer: *Io.Writer) !void {
     try writer.writeAll(
         \\usage:
-        \\  zbcif inspect <input.cif>
+        \\  zbcif inspect <input.{cif,bcif}[.gz|.zst]>
+        \\  zbcif zaf-analyze <input.cif[.gz|.zst]>
+        \\  zbcif zaf-coordinate-stream <raw|axis_delta|axis_delta2> <input.cif[.zst]> <output.bin>
         \\  zbcif convert <input.{cif,bcif}[.gz]> <output.{cif,bcif}[.gz]>
         \\
     );

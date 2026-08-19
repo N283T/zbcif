@@ -1,0 +1,81 @@
+# ZAF v1 corpus analysis
+
+This is the first read-only eligibility and coordinate-predictor measurement for
+the draft AF2 profile.  Generated PAE JSON and PDB copies are intentionally
+excluded.
+
+## Inputs
+
+- NVIDIA heterodimer batch `shard_0_batch_0.tar`: 1,000 `model_v1.cif.zst`
+  files extracted under the ignored `data/` workspace directory.  The archive
+  also contains 1,000 PDB and 1,000 predicted-aligned-error JSON files; neither
+  was extracted for this work.
+- NVIDIA human homodimers: a deterministic sample of 1,000 from 91,637 local
+  `model_v1.cif.zst` files, shuffled with Python `random.Random(0x5A46)`.
+- Held-out heterodimer
+  `AF-0000000211619209-model_v1.cif` (384 residues, 3,104 atoms).
+
+The heterodimer batch contains 31,542,846 bytes of input zstd data and
+114,278,159 bytes after decompression.  All 1,000 files have the same ordered
+CIF tag signature (SHA-256
+`49c151e84ac646895bb06e0710bf296255d031b80e21cd16a8fc9b87eaacd544`):
+34 categories and 191 columns.
+
+## Predicate result
+
+| Corpus | Files | Eligible | Rejected | Coordinate scale |
+| --- | ---: | ---: | ---: | --- |
+| heterodimer batch 0 | 1,000 | 1,000 | 0 | 1000 in every file |
+| deterministic homodimer sample | 1,000 | 1,000 | 0 | 1000 in every file |
+| held-out heterodimer | 1 | 1 | 0 | 1000 |
+
+The heterodimer batch totals 159,356 residues and 1,259,178 atoms; individual
+files span 68--185 residues and 538--1,551 atoms.  The homodimer sample totals
+683,984 residues and 5,367,182 atoms; individual files span 62--2,548 residues
+and 478--19,796 atoms.
+
+No sampled file required a missing-atom exception.  This supports making
+complete AlphaFold heavy-atom topology a strict v1 predicate while retaining a
+future profile-version path for explicit exceptions.
+
+## Exact integer predictor measurement
+
+Coordinates were parsed directly from decimal text at a per-file scale of 1000,
+then ZigZag/unsigned-LEB128 packed.  These byte totals are pre-container and
+exclude sequence, confidence, metadata, and stream headers.
+
+| Corpus | Raw integers | Axis delta | Axis second-order delta | Residue-reset axis delta |
+| --- | ---: | ---: | ---: | ---: |
+| heterodimer batch 0 | 9,551,327 | 7,447,893 (77.98%) | 7,497,929 (78.50%) | 7,698,912 (80.61%) |
+| homodimer sample | 43,515,806 | 31,688,919 (72.82%) | 31,909,800 (73.33%) | 33,156,399 (76.19%) |
+
+Simple axis delta wins both independent samples.  Second-order prediction and
+residue resets are not justified as v1 defaults by these results.
+
+On the held-out 3,104-atom heterodimer, actual streams and zstd 1.5.7 level 19
+gave:
+
+| Artifact | Raw bytes | zstd-19 bytes |
+| --- | ---: | ---: |
+| raw scaled-coordinate varints | 24,142 | 21,738 |
+| axis-delta varints | 18,345 | 17,143 |
+| axis second-order varints | 18,452 | 18,004 |
+| full current zbcif BinaryCIF | 85,947 | 29,666 |
+| source mmCIF | 264,340 | 55,451 |
+
+The coordinate stream is decoded in Zig unit tests and also checked by a
+separate Python/`Decimal` reference decoder against every input coordinate.
+The results are a predictor benchmark, not yet a `.zaf` wire-format size: a
+standalone ZAF file must also store sequence, chain boundaries, confidence,
+requested metadata, a manifest, and framing.
+
+## Consequences for the next implementation
+
+- Retain an adaptive power-of-ten scale in the format, even though all 2,001
+  measured NVIDIA models use 0.001 Angstrom resolution.  This preserves exact
+  coordinates for valid AF2 CIF inputs that use a different decimal precision.
+- Use strict complete-topology eligibility for v1.
+- Start the codec with axis delta plus ZigZag varints and keep predictor IDs
+  versioned so a later corpus-proven predictor can be added.
+- Continue treating dataset-shared metadata templates as a collection-layer
+  optimization, not a requirement for decoding standalone `.zaf` files.
