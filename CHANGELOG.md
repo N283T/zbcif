@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0-alpha.2] - 2026-08-19
+
+### Added
+
+- Self-contained ZAF `archive` and `arena` presets plus explicit feature-group
+  `--keep`/`--drop` overrides and a `custom` wire preset.
+- Length-framed semantic metadata payloads, unknown-metadata omission policy,
+  all-string exact metadata retention, archive-level independent CIF
+  comparison, and all-preset corpus benchmarks.
+- Strict sequence/chain completeness, document-shape, identifier, extra
+  atom-site column, local-confidence multiplicity, UTF-8, and canonical-varint
+  validation, plus explicit input/decompression and chain/residue/atom
+  allocation limits and bounded MessagePack/BinaryCIF metadata transforms.
+
+### Changed
+
+- Minimal omission manifests now include unknown and auxiliary structural
+  metadata explicitly. Alpha.1 minimal files remain decodable and their legacy
+  manifest is normalized to the effective minimal policy.
+- CLI output writes use temporary files, sync, and atomic rename so failures do
+  not leave a plausible partial artifact.
+- Independent minimal verification now checks row multiplicity and explicit
+  chain/entity mappings instead of collapsing rows into dictionaries.
+
 ## [0.2.0-alpha.1] - 2026-08-19
 
 ### Added

@@ -51,3 +51,32 @@ mislabel the format version with the python-ihm package version.
 
 Run `scripts/compare-reference.sh INPUT.cif` to repeat the size and semantic
 round-trip checks with the pinned Mol* version.
+
+## ZAF alpha.2 validation
+
+The AF2-specific format is checked independently from its Zig parser:
+
+- `scripts/verify-zaf-minimal.py` compares atom identity, exact `Decimal`
+  coordinates, sequence rows and multiplicity, chain/entity mappings, and the
+  validated local pLDDT rows;
+- `scripts/compare_cif.py` compares archive output at block, category, column,
+  row, value, and mask level while reporting only numerically equivalent lexical
+  changes separately; its strict archive mode permits those changes only in
+  recipe-generated `_atom_site` values;
+- all three presets encoded and decoded all 1,000 heterodimers from NVIDIA
+  shard 0 batch 0; core verification passed for minimal/arena and full semantic
+  comparison passed for archive;
+- the hardened eligibility predicate and minimal independent round trip passed
+  a deterministic 1,000-file sample from 91,635 human homodimers.
+
+Malformed-input tests cover CRC corruption, alpha.1 manifest compatibility,
+overlong integer encodings, coordinate overflow boundaries, inconsistent shared
+entity sequences, incomplete sequence/chain mappings, extra or reordered
+`_atom_site` columns, duplicate confidence rows, and malformed in-memory
+documents. See [`zaf-corpus-analysis.md`](zaf-corpus-analysis.md) for measured
+sizes and corpus details.
+
+CLI compressed input and decompressed output are each capped at 1 GiB by
+default, and the compression helpers expose explicit limited variants. Tests
+verify that gzip and zstd expansion beyond a caller-provided limit fails before
+the output is appended beyond that limit.

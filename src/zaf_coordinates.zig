@@ -128,13 +128,18 @@ fn appendSignedVarint(allocator: std.mem.Allocator, output: *std.ArrayList(u8), 
 fn readSignedVarint(bytes: []const u8, offset: *usize) !i64 {
     var encoded: u64 = 0;
     var shift: u6 = 0;
+    var byte_count: usize = 0;
     while (true) {
         if (offset.* >= bytes.len) return error.TruncatedCoordinateData;
         const byte = bytes[offset.*];
         offset.* += 1;
+        byte_count += 1;
         if (shift == 63 and byte > 1) return error.CoordinateOverflow;
         encoded |= @as(u64, byte & 0x7f) << shift;
-        if (byte & 0x80 == 0) break;
+        if (byte & 0x80 == 0) {
+            if (byte_count > 1 and byte == 0) return error.NonCanonicalCoordinateVarint;
+            break;
+        }
         if (shift >= 63) return error.CoordinateOverflow;
         shift += 7;
     }
@@ -171,5 +176,10 @@ test "signed varints cover the full i64 range and reject trailing data" {
     try std.testing.expectError(
         error.TrailingCoordinateData,
         decode(std.testing.allocator, &.{ 0, 0, 0, 0 }, 1, .raw),
+    );
+    var overlong_offset: usize = 0;
+    try std.testing.expectError(
+        error.NonCanonicalCoordinateVarint,
+        readSignedVarint(&.{ 0x80, 0x00 }, &overlong_offset),
     );
 }

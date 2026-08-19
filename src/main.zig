@@ -1,6 +1,7 @@
 const std = @import("std");
 const Io = std.Io;
 const zbcif = @import("zbcif");
+const max_input_bytes: usize = 1024 * 1024 * 1024;
 
 pub fn main(init: std.process.Init) void {
     run(init) catch |err| {
@@ -54,9 +55,11 @@ fn run(init: std.process.Init) !void {
         const stdout = &stdout_file_writer.interface;
         defer stdout.flush() catch {};
         try stdout.print(
-            "eligible: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nscaled_coordinate_range: {d}..{d}\ncoordinate_varint_raw_bytes: {d}\ncoordinate_varint_axis_delta_bytes: {d}\ncoordinate_varint_axis_delta2_bytes: {d}\ncoordinate_varint_residue_delta_bytes: {d}\n",
+            "eligible: {s}\narchive_eligible: {s}\nstandalone_size_eligible: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nscaled_coordinate_range: {d}..{d}\ncoordinate_varint_raw_bytes: {d}\ncoordinate_varint_axis_delta_bytes: {d}\ncoordinate_varint_axis_delta2_bytes: {d}\ncoordinate_varint_residue_delta_bytes: {d}\n",
             .{
                 if (report.eligible()) "yes" else "no",
+                if (report.eligibleForArchive()) "yes" else "no",
+                if (zbcif.zaf.fitsStandaloneLimits(report)) "yes" else "no",
                 report.chains,
                 report.residues,
                 report.atoms,
@@ -86,30 +89,62 @@ fn run(init: std.process.Init) !void {
         defer document.deinit();
         var encoded = try zbcif.zaf_coordinates.encode(allocator, document, predictor);
         defer encoded.deinit();
-        const file = try Io.Dir.cwd().createFile(init.io, args[4], .{});
-        defer file.close(init.io);
-        var file_buffer: [64 * 1024]u8 = undefined;
-        var file_writer: Io.File.Writer = .init(file, init.io, &file_buffer);
-        try file_writer.interface.writeAll(encoded.bytes);
-        try file_writer.interface.flush();
+        try writeOutput(init, args[4], encoded.bytes);
         try stderr.print("atoms={d} scale={d} bytes={d}\n", .{
             encoded.atom_count, encoded.scale, encoded.bytes.len,
         });
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "zaf-encode") and args.len == 6 and
-        std.mem.eql(u8, args[2], "--preset") and std.mem.eql(u8, args[3], "minimal"))
-    {
-        if (!std.mem.endsWith(u8, args[5], ".zaf")) {
-            try stderr.writeAll("minimal ZAF output must end in .zaf\n");
+    if (std.mem.eql(u8, args[1], "zaf-encode") and args.len >= 6) {
+        if (!std.mem.eql(u8, args[2], "--preset")) {
+            try stderr.writeAll("zaf-encode requires --preset archive, arena, or minimal\n");
             return error.InvalidArguments;
         }
-        const input = try readInput(init, allocator, args[4]);
-        var document = try parseInput(allocator, args[4], input);
+        const base_preset = std.meta.stringToEnum(zbcif.zaf.Preset, args[3]) orelse {
+            try stderr.writeAll("preset must be archive, arena, or minimal\n");
+            return error.InvalidArguments;
+        };
+        if (base_preset == .custom) {
+            try stderr.writeAll("custom is a wire preset and cannot be selected directly\n");
+            return error.InvalidArguments;
+        }
+        var keep_mask: u16 = 0;
+        var drop_mask: u16 = 0;
+        var argument: usize = 4;
+        while (argument + 2 < args.len) : (argument += 2) {
+            if (argument + 1 >= args.len - 2) break;
+            const mask = featureListMask(args[argument + 1]) orelse {
+                try stderr.writeAll("unknown keep/drop group\n");
+                return error.InvalidArguments;
+            };
+            if (std.mem.eql(u8, args[argument], "--keep"))
+                keep_mask |= mask
+            else if (std.mem.eql(u8, args[argument], "--drop"))
+                drop_mask |= mask
+            else {
+                try stderr.writeAll("expected --keep or --drop before input/output\n");
+                return error.InvalidArguments;
+            }
+        }
+        if (argument != args.len - 2 or keep_mask & drop_mask != 0) {
+            try stderr.writeAll("keep/drop groups must not overlap and must precede input/output\n");
+            return error.InvalidArguments;
+        }
+        var options = zbcif.zaf.EncodeOptions.defaults(base_preset);
+        options.omissions &= ~keep_mask;
+        options.omissions |= drop_mask;
+        const input_path = args[args.len - 2];
+        const output_path = args[args.len - 1];
+        if (!std.mem.endsWith(u8, output_path, ".zaf")) {
+            try stderr.writeAll("ZAF output must end in .zaf\n");
+            return error.InvalidArguments;
+        }
+        const input = try readInput(init, allocator, input_path);
+        var document = try parseInput(allocator, input_path, input);
         defer document.deinit();
-        const encoded = try zbcif.zaf.encodeMinimal(allocator, document);
-        try writeOutput(init, args[5], encoded);
+        const encoded = try zbcif.zaf.encodeWithOptions(allocator, document, options);
+        try writeOutput(init, output_path, encoded);
         return;
     }
 
@@ -117,7 +152,7 @@ fn run(init: std.process.Init) !void {
         const input = try readInput(init, allocator, args[2]);
         var decoded = try zbcif.zaf.decode(allocator, input);
         defer decoded.deinit();
-        const mmcif = try zbcif.zaf.writeMinimalMmcif(allocator, decoded);
+        const mmcif = try zbcif.zaf.writeMmcif(allocator, decoded);
         const output_path = if (std.mem.endsWith(u8, args[3], ".gz"))
             args[3][0 .. args[3].len - 3]
         else
@@ -143,16 +178,20 @@ fn run(init: std.process.Init) !void {
         const stdout = &stdout_file_writer.interface;
         defer stdout.flush() catch {};
         try stdout.print(
-            "format: ZAF v1\nprofile: af2-standard-aa\npreset: minimal\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nplddt_scale: {d}\nomission_manifest: 0x{x}\n",
+            "format: ZAF v1\nprofile: af2-standard-aa\nwire_preset: {s}\nbase_preset: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nplddt_scale: {d}\nomission_manifest: 0x{x}\nmetadata_bytes: {d}\n",
             .{
+                @tagName(decoded.wire_preset),
+                @tagName(decoded.base_preset),
                 decoded.chains.len,
                 decoded.residueCount(),
                 decoded.atomCount(),
                 zbcif.zaf_profile.pow10(decoded.coordinate_places).?,
                 zbcif.zaf_profile.pow10(decoded.plddt_places).?,
                 decoded.omissions,
+                decoded.metadata_bcif.len,
             },
         );
+        try printFeaturePolicy(stdout, decoded.omissions);
         return;
     }
 
@@ -174,12 +213,7 @@ fn run(init: std.process.Init) !void {
         else
             encoded;
 
-        const file = try Io.Dir.cwd().createFile(init.io, args[3], .{});
-        defer file.close(init.io);
-        var file_buffer: [64 * 1024]u8 = undefined;
-        var file_writer: Io.File.Writer = .init(file, init.io, &file_buffer);
-        try file_writer.interface.writeAll(output);
-        try file_writer.interface.flush();
+        try writeOutput(init, args[3], output);
         return;
     }
 
@@ -188,7 +222,7 @@ fn run(init: std.process.Init) !void {
 }
 
 fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    const bytes = try Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(std.math.maxInt(usize)));
+    const bytes = try Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(max_input_bytes));
     return if (std.mem.endsWith(u8, path, ".gz"))
         zbcif.compression.gunzipAlloc(allocator, bytes)
     else if (std.mem.endsWith(u8, path, ".zst"))
@@ -198,12 +232,77 @@ fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const
 }
 
 fn writeOutput(init: std.process.Init, path: []const u8, bytes: []const u8) !void {
-    const file = try Io.Dir.cwd().createFile(init.io, path, .{});
-    defer file.close(init.io);
-    var file_buffer: [64 * 1024]u8 = undefined;
-    var file_writer: Io.File.Writer = .init(file, init.io, &file_buffer);
-    try file_writer.interface.writeAll(bytes);
-    try file_writer.interface.flush();
+    var nonce_bytes: [8]u8 = undefined;
+    init.io.random(&nonce_bytes);
+    const nonce = std.mem.readInt(u64, &nonce_bytes, .little);
+    const temporary_path = try std.fmt.allocPrint(init.arena.allocator(), "{s}.tmp.{x}", .{ path, nonce });
+    const cwd = Io.Dir.cwd();
+    const file = try cwd.createFile(init.io, temporary_path, .{ .exclusive = true });
+    errdefer cwd.deleteFile(init.io, temporary_path) catch {};
+    {
+        defer file.close(init.io);
+        var file_buffer: [64 * 1024]u8 = undefined;
+        var file_writer: Io.File.Writer = .init(file, init.io, &file_buffer);
+        try file_writer.interface.writeAll(bytes);
+        try file_writer.interface.flush();
+        try file.sync(init.io);
+    }
+    try cwd.rename(temporary_path, cwd, path, init.io);
+}
+
+fn featureListMask(value: []const u8) ?u16 {
+    var mask: u16 = 0;
+    var groups = std.mem.splitScalar(u8, value, ',');
+    while (groups.next()) |group| {
+        const bit: u4 = if (std.mem.eql(u8, group, "identifiers"))
+            0
+        else if (std.mem.eql(u8, group, "cross-references"))
+            1
+        else if (std.mem.eql(u8, group, "optional-confidence") or
+            std.mem.eql(u8, group, "global-confidence"))
+            2
+        else if (std.mem.eql(u8, group, "provenance"))
+            3
+        else if (std.mem.eql(u8, group, "citations"))
+            4
+        else if (std.mem.eql(u8, group, "software-protocol"))
+            5
+        else if (std.mem.eql(u8, group, "secondary-structure"))
+            6
+        else if (std.mem.eql(u8, group, "unknown-metadata"))
+            7
+        else if (std.mem.eql(u8, group, "structural-metadata"))
+            8
+        else
+            return null;
+        mask |= @as(u16, 1) << bit;
+    }
+    return mask;
+}
+
+fn printFeaturePolicy(writer: *Io.Writer, omissions: u16) !void {
+    const groups = [_][]const u8{
+        "identifiers",
+        "cross-references",
+        "optional-confidence",
+        "provenance",
+        "citations",
+        "software-protocol",
+        "secondary-structure",
+        "unknown-metadata",
+        "structural-metadata",
+    };
+    try writer.writeAll("omitted_groups:");
+    for (groups, 0..) |group, bit| {
+        if (omissions & (@as(u16, 1) << @intCast(bit)) != 0)
+            try writer.print(" {s}", .{group});
+    }
+    try writer.writeAll("\nretained_optional_groups:");
+    for (groups, 0..) |group, bit| {
+        if (omissions & (@as(u16, 1) << @intCast(bit)) == 0)
+            try writer.print(" {s}", .{group});
+    }
+    try writer.writeByte('\n');
 }
 
 fn parseInput(allocator: std.mem.Allocator, path: []const u8, bytes: []const u8) !zbcif.Document {
@@ -225,7 +324,7 @@ fn usage(writer: *Io.Writer) !void {
         \\  zbcif inspect <input.{cif,bcif}[.gz|.zst]>
         \\  zbcif zaf-analyze <input.cif[.gz|.zst]>
         \\  zbcif zaf-coordinate-stream <raw|axis_delta|axis_delta2> <input.cif[.zst]> <output.bin>
-        \\  zbcif zaf-encode --preset minimal <input.cif[.zst]> <output.zaf>
+        \\  zbcif zaf-encode --preset <archive|arena|minimal> [--keep group] [--drop group] <input> <output.zaf>
         \\  zbcif zaf-decode <input.zaf[.zst]> <output.cif[.gz]>
         \\  zbcif zaf-inspect <input.zaf[.zst]>
         \\  zbcif convert <input.{cif,bcif}[.gz]> <output.{cif,bcif}[.gz]>

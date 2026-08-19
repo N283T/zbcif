@@ -13,6 +13,35 @@ pub const ParseError = error{
     InvalidEncoding,
     InvalidColumnData,
     ColumnLengthMismatch,
+    ResourceLimitExceeded,
+};
+
+pub const Limits = struct {
+    max_messagepack_items: usize = 1_000_000,
+    max_messagepack_depth: usize = 64,
+    max_blocks: usize = 1024,
+    max_categories_per_block: usize = 100_000,
+    max_columns_per_category: usize = 100_000,
+    max_rows_per_category: usize = 100_000_000,
+    max_total_values: usize = 100_000_000,
+    max_transform_values: usize = 100_000_000,
+    max_encodings: usize = 64,
+};
+
+const Context = struct {
+    limits: Limits,
+    total_values: usize = 0,
+
+    fn addValues(self: *Context, count: usize) !void {
+        self.total_values = std.math.add(usize, self.total_values, count) catch
+            return error.ResourceLimitExceeded;
+        if (self.total_values > self.limits.max_total_values)
+            return error.ResourceLimitExceeded;
+    }
+
+    fn checkTransform(self: *const Context, count: usize) !void {
+        if (count > self.limits.max_transform_values) return error.ResourceLimitExceeded;
+    }
 };
 
 const Scalar = union(enum) {
@@ -50,9 +79,22 @@ const Decoded = struct {
 /// CIF document. Numeric BCIF columns are rendered to their semantic decimal
 /// representation; BinaryCIF does not retain the original CIF token spelling.
 pub fn parse(child_allocator: std.mem.Allocator, input: []const u8) (ParseError || std.mem.Allocator.Error)!model.Document {
+    return parseWithLimits(child_allocator, input, .{});
+}
+
+pub fn parseWithLimits(
+    child_allocator: std.mem.Allocator,
+    input: []const u8,
+    limits: Limits,
+) (ParseError || std.mem.Allocator.Error)!model.Document {
     var scratch = std.heap.ArenaAllocator.init(child_allocator);
     defer scratch.deinit();
-    var reader = msgpack.Reader.init(scratch.allocator(), input);
+    var reader = msgpack.Reader.initWithLimits(
+        scratch.allocator(),
+        input,
+        limits.max_messagepack_items,
+        limits.max_messagepack_depth,
+    );
     const root = reader.read() catch |err| return mapMessagePackError(err);
 
     const version = try requiredString(root, "version");
@@ -64,36 +106,46 @@ pub fn parse(child_allocator: std.mem.Allocator, input: []const u8) (ParseError 
     if (!std.mem.startsWith(u8, version, "0.3.") and !std.mem.eql(u8, encoder, "python-ihm library"))
         return error.UnsupportedVersion;
     const raw_blocks = try requiredArray(root, "dataBlocks");
+    if (raw_blocks.len > limits.max_blocks) return error.ResourceLimitExceeded;
 
     var arena = std.heap.ArenaAllocator.init(child_allocator);
     errdefer arena.deinit();
     const allocator = arena.allocator();
+    var context = Context{ .limits = limits };
     const blocks = try allocator.alloc(model.DataBlock, raw_blocks.len);
-    for (raw_blocks, blocks) |raw_block, *block| block.* = try decodeBlock(child_allocator, scratch.allocator(), allocator, raw_block);
+    for (raw_blocks, blocks) |raw_block, *block|
+        block.* = try decodeBlock(&context, child_allocator, scratch.allocator(), allocator, raw_block);
     return .{ .arena = arena, .blocks = blocks };
 }
 
-fn decodeBlock(temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value) !model.DataBlock {
+fn decodeBlock(context: *Context, temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value) !model.DataBlock {
     const header = try requiredString(raw, "header");
     const raw_categories = try requiredArray(raw, "categories");
+    if (raw_categories.len > context.limits.max_categories_per_block)
+        return error.ResourceLimitExceeded;
     const categories = try allocator.alloc(model.Category, raw_categories.len);
-    for (raw_categories, categories) |raw_category, *category| category.* = try decodeCategory(temp, metadata, allocator, raw_category);
+    for (raw_categories, categories) |raw_category, *category|
+        category.* = try decodeCategory(context, temp, metadata, allocator, raw_category);
     return .{ .name = try allocator.dupe(u8, header), .categories = categories };
 }
 
-fn decodeCategory(temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value) !model.Category {
+fn decodeCategory(context: *Context, temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value) !model.Category {
     const raw_name = try requiredString(raw, "name");
     const name = if (std.mem.startsWith(u8, raw_name, "_")) raw_name[1..] else raw_name;
     if (name.len == 0) return error.InvalidBinaryCif;
     const row_count = try requiredUsize(raw, "rowCount");
+    if (row_count > context.limits.max_rows_per_category) return error.ResourceLimitExceeded;
     const raw_columns = try requiredArray(raw, "columns");
+    if (raw_columns.len > context.limits.max_columns_per_category)
+        return error.ResourceLimitExceeded;
     if (raw_columns.len == 0 and row_count != 0) return error.InvalidBinaryCif;
     const columns = try allocator.alloc(model.Column, raw_columns.len);
-    for (raw_columns, columns) |raw_column, *column| column.* = try decodeColumn(temp, metadata, allocator, raw_column, row_count);
+    for (raw_columns, columns) |raw_column, *column|
+        column.* = try decodeColumn(context, temp, metadata, allocator, raw_column, row_count);
     return .{ .name = try allocator.dupe(u8, name), .columns = columns };
 }
 
-fn decodeColumn(temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value, row_count: usize) !model.Column {
+fn decodeColumn(context: *Context, temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator: std.mem.Allocator, raw: msgpack.Value, row_count: usize) !model.Column {
     const name = try requiredString(raw, "name");
     if (name.len == 0) return error.InvalidBinaryCif;
 
@@ -103,16 +155,17 @@ fn decodeColumn(temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator:
         switch (raw_mask) {
             .nil => {},
             else => {
-                mask = try decodeData(temp, metadata, raw_mask, null);
+                mask = try decodeData(context, temp, metadata, raw_mask, null);
                 if (mask.?.values.len != row_count) return error.ColumnLengthMismatch;
             },
         }
     }
 
-    var data = try decodeData(temp, metadata, raw.field("data") orelse return error.InvalidBinaryCif, if (mask) |decoded| decoded.values else null);
+    var data = try decodeData(context, temp, metadata, raw.field("data") orelse return error.InvalidBinaryCif, if (mask) |decoded| decoded.values else null);
     defer data.deinit();
     if (data.values.len != row_count) return error.ColumnLengthMismatch;
 
+    try context.addValues(row_count);
     const values = try allocator.alloc(model.Value, row_count);
     for (data.values, values, 0..) |scalar, *value, index| {
         const kind: model.ValueKind = if (mask) |decoded| try maskKind(decoded.values[index]) else .present;
@@ -124,10 +177,10 @@ fn decodeColumn(temp: std.mem.Allocator, metadata: std.mem.Allocator, allocator:
     return .{ .name = try allocator.dupe(u8, name), .values = values };
 }
 
-fn decodeData(temp: std.mem.Allocator, metadata: std.mem.Allocator, raw: msgpack.Value, null_hints: ?[]const Scalar) !Decoded {
+fn decodeData(context: *Context, temp: std.mem.Allocator, metadata: std.mem.Allocator, raw: msgpack.Value, null_hints: ?[]const Scalar) !Decoded {
     const bytes = try requiredBinary(raw, "data");
     const raw_encodings = try requiredArray(raw, "encoding");
-    const encodings = try parseEncodings(metadata, raw_encodings);
+    const encodings = try parseEncodings(context, metadata, raw_encodings, 0);
     if (encodings.len == 0) return error.InvalidEncoding;
 
     var current: ?Decoded = null;
@@ -138,20 +191,22 @@ fn decodeData(temp: std.mem.Allocator, metadata: std.mem.Allocator, raw: msgpack
         const encoding = encodings[index];
         if (current == null) {
             current = switch (encoding) {
-                .byte_array => |type_code| try decodeByteArray(temp, bytes, type_code),
-                .string_array => |parameters| try decodeStringArray(temp, bytes, parameters, null_hints),
+                .byte_array => |type_code| try decodeByteArray(context, temp, bytes, type_code),
+                .string_array => |parameters| try decodeStringArray(context, temp, bytes, parameters, null_hints),
                 else => return error.InvalidEncoding,
             };
         } else {
             const previous = current.?;
             current = null;
-            current = try applyEncoding(temp, previous, encoding);
+            current = try applyEncoding(context, temp, previous, encoding);
         }
     }
     return current.?;
 }
 
-fn parseEncodings(allocator: std.mem.Allocator, raw: []const msgpack.Value) ![]const Encoding {
+fn parseEncodings(context: *Context, allocator: std.mem.Allocator, raw: []const msgpack.Value, depth: usize) ![]const Encoding {
+    if (raw.len > context.limits.max_encodings or depth > context.limits.max_encodings)
+        return error.ResourceLimitExceeded;
     const encodings = try allocator.alloc(Encoding, raw.len);
     for (raw, encodings) |item, *encoding| {
         const kind = try requiredString(item, "kind");
@@ -181,15 +236,15 @@ fn parseEncodings(allocator: std.mem.Allocator, raw: []const msgpack.Value) ![]c
             encoding.* = .{ .string_array = .{
                 .string_data = try requiredString(item, "stringData"),
                 .offset_data = try requiredBinary(item, "offsets"),
-                .offset_encodings = try parseEncodings(allocator, raw_offset_encoding),
-                .data_encodings = try parseEncodings(allocator, raw_data_encoding),
+                .offset_encodings = try parseEncodings(context, allocator, raw_offset_encoding, depth + 1),
+                .data_encodings = try parseEncodings(context, allocator, raw_data_encoding, depth + 1),
             } };
         } else return error.UnsupportedEncoding;
     }
     return encodings;
 }
 
-fn decodeByteArray(allocator: std.mem.Allocator, bytes: []const u8, type_code: u8) !Decoded {
+fn decodeByteArray(context: *Context, allocator: std.mem.Allocator, bytes: []const u8, type_code: u8) !Decoded {
     const width: usize = switch (type_code) {
         1, 4 => 1,
         2, 5 => 2,
@@ -198,6 +253,7 @@ fn decodeByteArray(allocator: std.mem.Allocator, bytes: []const u8, type_code: u
         else => return error.UnsupportedEncoding,
     };
     if (bytes.len % width != 0) return error.InvalidColumnData;
+    try context.checkTransform(bytes.len / width);
     const values = try allocator.alloc(Scalar, bytes.len / width);
     for (values, 0..) |*value, index| {
         const item = bytes[index * width ..][0..width];
@@ -216,13 +272,13 @@ fn decodeByteArray(allocator: std.mem.Allocator, bytes: []const u8, type_code: u
     return .{ .allocator = allocator, .values = values };
 }
 
-fn applyEncoding(allocator: std.mem.Allocator, input: Decoded, encoding: Encoding) !Decoded {
+fn applyEncoding(context: *Context, allocator: std.mem.Allocator, input: Decoded, encoding: Encoding) !Decoded {
     return switch (encoding) {
-        .integer_packing => |parameters| decodeIntegerPacking(allocator, input, parameters),
-        .run_length => |source_size| decodeRunLength(allocator, input, source_size),
-        .delta => |origin| decodeDelta(allocator, input, origin),
-        .fixed_point => |factor| decodeFixedPoint(allocator, input, factor),
-        .interval_quantization => |parameters| decodeIntervalQuantization(allocator, input, parameters),
+        .integer_packing => |parameters| decodeIntegerPacking(context, allocator, input, parameters),
+        .run_length => |source_size| decodeRunLength(context, allocator, input, source_size),
+        .delta => |origin| decodeDelta(context, allocator, input, origin),
+        .fixed_point => |factor| decodeFixedPoint(context, allocator, input, factor),
+        .interval_quantization => |parameters| decodeIntervalQuantization(context, allocator, input, parameters),
         .byte_array, .string_array => {
             var owned = input;
             owned.deinit();
@@ -231,7 +287,7 @@ fn applyEncoding(allocator: std.mem.Allocator, input: Decoded, encoding: Encodin
     };
 }
 
-fn decodeIntegerPacking(allocator: std.mem.Allocator, input: Decoded, parameters: @FieldType(Encoding, "integer_packing")) !Decoded {
+fn decodeIntegerPacking(context: *Context, allocator: std.mem.Allocator, input: Decoded, parameters: @FieldType(Encoding, "integer_packing")) !Decoded {
     defer {
         var owned = input;
         owned.deinit();
@@ -242,6 +298,7 @@ fn decodeIntegerPacking(allocator: std.mem.Allocator, input: Decoded, parameters
         4 => if (parameters.unsigned) .{ .positive = std.math.maxInt(u32), .negative = null } else .{ .positive = std.math.maxInt(i32), .negative = std.math.minInt(i32) },
         else => return error.InvalidEncoding,
     };
+    try context.checkTransform(parameters.source_size);
     const values = try allocator.alloc(Scalar, parameters.source_size);
     errdefer allocator.free(values);
     var output_index: usize = 0;
@@ -260,12 +317,13 @@ fn decodeIntegerPacking(allocator: std.mem.Allocator, input: Decoded, parameters
     return .{ .allocator = allocator, .values = values };
 }
 
-fn decodeRunLength(allocator: std.mem.Allocator, input: Decoded, source_size: usize) !Decoded {
+fn decodeRunLength(context: *Context, allocator: std.mem.Allocator, input: Decoded, source_size: usize) !Decoded {
     defer {
         var owned = input;
         owned.deinit();
     }
     if (input.values.len % 2 != 0) return error.InvalidColumnData;
+    try context.checkTransform(source_size);
     const values = try allocator.alloc(Scalar, source_size);
     errdefer allocator.free(values);
     var output_index: usize = 0;
@@ -280,11 +338,12 @@ fn decodeRunLength(allocator: std.mem.Allocator, input: Decoded, source_size: us
     return .{ .allocator = allocator, .values = values };
 }
 
-fn decodeDelta(allocator: std.mem.Allocator, input: Decoded, origin: i64) !Decoded {
+fn decodeDelta(context: *Context, allocator: std.mem.Allocator, input: Decoded, origin: i64) !Decoded {
     defer {
         var owned = input;
         owned.deinit();
     }
+    try context.checkTransform(input.values.len);
     const values = try allocator.alloc(Scalar, input.values.len);
     errdefer allocator.free(values);
     var current = origin;
@@ -295,25 +354,27 @@ fn decodeDelta(allocator: std.mem.Allocator, input: Decoded, origin: i64) !Decod
     return .{ .allocator = allocator, .values = values };
 }
 
-fn decodeFixedPoint(allocator: std.mem.Allocator, input: Decoded, factor: f64) !Decoded {
+fn decodeFixedPoint(context: *Context, allocator: std.mem.Allocator, input: Decoded, factor: f64) !Decoded {
     defer {
         var owned = input;
         owned.deinit();
     }
     if (factor == 0 or !std.math.isFinite(factor)) return error.InvalidEncoding;
+    try context.checkTransform(input.values.len);
     const values = try allocator.alloc(Scalar, input.values.len);
     errdefer allocator.free(values);
     for (input.values, values) |scalar, *value| value.* = .{ .float = @as(f64, @floatFromInt(try scalarInteger(scalar))) / factor };
     return .{ .allocator = allocator, .values = values };
 }
 
-fn decodeIntervalQuantization(allocator: std.mem.Allocator, input: Decoded, parameters: @FieldType(Encoding, "interval_quantization")) !Decoded {
+fn decodeIntervalQuantization(context: *Context, allocator: std.mem.Allocator, input: Decoded, parameters: @FieldType(Encoding, "interval_quantization")) !Decoded {
     defer {
         var owned = input;
         owned.deinit();
     }
     if (parameters.steps <= 1 or !std.math.isFinite(parameters.minimum) or !std.math.isFinite(parameters.maximum)) return error.InvalidEncoding;
     const step = (parameters.maximum - parameters.minimum) / @as(f64, @floatFromInt(parameters.steps - 1));
+    try context.checkTransform(input.values.len);
     const values = try allocator.alloc(Scalar, input.values.len);
     errdefer allocator.free(values);
     for (input.values, values) |scalar, *value| {
@@ -322,15 +383,16 @@ fn decodeIntervalQuantization(allocator: std.mem.Allocator, input: Decoded, para
     return .{ .allocator = allocator, .values = values };
 }
 
-fn decodeStringArray(allocator: std.mem.Allocator, bytes: []const u8, parameters: @FieldType(Encoding, "string_array"), null_hints: ?[]const Scalar) !Decoded {
-    var indices = try decodeRaw(allocator, bytes, parameters.data_encodings);
+fn decodeStringArray(context: *Context, allocator: std.mem.Allocator, bytes: []const u8, parameters: @FieldType(Encoding, "string_array"), null_hints: ?[]const Scalar) !Decoded {
+    var indices = try decodeRaw(context, allocator, bytes, parameters.data_encodings);
     defer indices.deinit();
-    var offsets = try decodeRaw(allocator, parameters.offset_data, parameters.offset_encodings);
+    var offsets = try decodeRaw(context, allocator, parameters.offset_data, parameters.offset_encodings);
     defer offsets.deinit();
     if (offsets.values.len == 0) return error.InvalidColumnData;
-    const utf16_offsets = try utf16OffsetMap(allocator, parameters.string_data);
+    const utf16_offsets = try utf16OffsetMap(context, allocator, parameters.string_data);
     defer allocator.free(utf16_offsets);
 
+    try context.checkTransform(indices.values.len);
     const values = try allocator.alloc(Scalar, indices.values.len);
     errdefer allocator.free(values);
     for (indices.values, values, 0..) |raw_index, *value, row| {
@@ -352,11 +414,12 @@ fn decodeStringArray(allocator: std.mem.Allocator, bytes: []const u8, parameters
     return .{ .allocator = allocator, .values = values };
 }
 
-fn utf16OffsetMap(allocator: std.mem.Allocator, text: []const u8) ![]?usize {
+fn utf16OffsetMap(context: *Context, allocator: std.mem.Allocator, text: []const u8) ![]?usize {
     var view = std.unicode.Utf8View.init(text) catch return error.InvalidColumnData;
     var iterator = view.iterator();
     var units: usize = 0;
     while (iterator.nextCodepointSlice()) |codepoint| units += if (codepoint.len == 4) 2 else 1;
+    try context.checkTransform(units + 1);
     const result = try allocator.alloc(?usize, units + 1);
     @memset(result, null);
     result[0] = 0;
@@ -371,7 +434,7 @@ fn utf16OffsetMap(allocator: std.mem.Allocator, text: []const u8) ![]?usize {
     return result;
 }
 
-fn decodeRaw(allocator: std.mem.Allocator, bytes: []const u8, encodings: []const Encoding) !Decoded {
+fn decodeRaw(context: *Context, allocator: std.mem.Allocator, bytes: []const u8, encodings: []const Encoding) !Decoded {
     if (encodings.len == 0) return error.InvalidEncoding;
     var current: ?Decoded = null;
     errdefer if (current) |*decoded| decoded.deinit();
@@ -380,13 +443,13 @@ fn decodeRaw(allocator: std.mem.Allocator, bytes: []const u8, encodings: []const
         index -= 1;
         if (current == null) {
             current = switch (encodings[index]) {
-                .byte_array => |type_code| try decodeByteArray(allocator, bytes, type_code),
+                .byte_array => |type_code| try decodeByteArray(context, allocator, bytes, type_code),
                 else => return error.InvalidEncoding,
             };
         } else {
             const previous = current.?;
             current = null;
-            current = try applyEncoding(allocator, previous, encodings[index]);
+            current = try applyEncoding(context, allocator, previous, encodings[index]);
         }
     }
     return current.?;
@@ -569,9 +632,10 @@ test "decodes delta run length and integer packing chains" {
 }
 
 test "integer packing joins signed sentinel chunks" {
-    var encoded = try decodeByteArray(std.testing.allocator, &.{ 127, 73, 0x80, 0xb8 }, 1);
+    var context = Context{ .limits = .{} };
+    var encoded = try decodeByteArray(&context, std.testing.allocator, &.{ 127, 73, 0x80, 0xb8 }, 1);
     // Ownership is transferred to the transform, including on error.
-    const unpacked = try decodeIntegerPacking(std.testing.allocator, encoded, .{
+    const unpacked = try decodeIntegerPacking(&context, std.testing.allocator, encoded, .{
         .byte_count = 1,
         .source_size = 2,
         .unsigned = false,
@@ -581,6 +645,36 @@ test "integer packing joins signed sentinel chunks" {
     defer owned.deinit();
     try std.testing.expectEqual(@as(i64, 200), try scalarInteger(unpacked.values[0]));
     try std.testing.expectEqual(@as(i64, -200), try scalarInteger(unpacked.values[1]));
+}
+
+test "transform source sizes are bounded before allocation" {
+    var context = Context{ .limits = .{ .max_transform_values = 1 } };
+    var encoded = try decodeByteArray(&context, std.testing.allocator, &.{0}, 1);
+    try std.testing.expectError(
+        error.ResourceLimitExceeded,
+        decodeIntegerPacking(&context, std.testing.allocator, encoded, .{
+            .byte_count = 1,
+            .source_size = 2,
+            .unsigned = false,
+        }),
+    );
+    encoded = undefined; // Ownership is consumed on both success and error.
+}
+
+test "parseWithLimits rejects encoded expansion before document allocation" {
+    const mmcif = @import("mmcif.zig");
+    const writer = @import("bcif.zig");
+    var source = try mmcif.parse(
+        std.testing.allocator,
+        "data_x\nloop_\n_value.id\n1\n2\n3\n",
+    );
+    defer source.deinit();
+    const bytes = try writer.encode(std.testing.allocator, source);
+    defer std.testing.allocator.free(bytes);
+    try std.testing.expectError(
+        error.ResourceLimitExceeded,
+        parseWithLimits(std.testing.allocator, bytes, .{ .max_transform_values = 1 }),
+    );
 }
 
 test "reads python-ihm fixture with binary schema strings and package version" {

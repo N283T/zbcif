@@ -3,8 +3,12 @@ const model = @import("document.zig");
 
 pub const Issue = enum {
     multiple_data_blocks,
+    invalid_document_shape,
+    invalid_identifier,
     unknown_category,
     missing_atom_site_column,
+    unknown_atom_site_column,
+    atom_site_column_order,
     empty_atom_site,
     missing_sequence_mapping,
     non_single_model,
@@ -25,6 +29,7 @@ pub const Issue = enum {
     b_factor_not_residue_constant,
     missing_local_confidence,
     local_confidence_mismatch,
+    other_local_confidence,
 };
 
 pub const issue_count = @typeInfo(Issue).@"enum".fields.len;
@@ -56,6 +61,17 @@ pub const Report = struct {
 
     pub fn eligible(self: Report) bool {
         for (self.issues) |issue_total| if (issue_total != 0) return false;
+        return true;
+    }
+
+    /// Archive retains unknown metadata categories opaquely. All structural
+    /// predicate failures, including extra atom-site columns, remain fatal.
+    pub fn eligibleForArchive(self: Report) bool {
+        for (self.issues, 0..) |issue_total, index| {
+            if (index == @intFromEnum(Issue.unknown_category) or
+                index == @intFromEnum(Issue.other_local_confidence)) continue;
+            if (issue_total != 0) return false;
+        }
         return true;
     }
 
@@ -98,6 +114,28 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
         if (document.blocks.len == 0) return report;
     }
     const block = document.blocks[0];
+    if (!identifierSafe(block.name)) report.add(.invalid_identifier);
+    for (block.categories, 0..) |category, category_index| {
+        for (block.categories[0..category_index]) |previous| {
+            if (std.ascii.eqlIgnoreCase(category.name, previous.name))
+                report.add(.invalid_document_shape);
+        }
+        if (category.columns.len == 0) {
+            report.add(.invalid_document_shape);
+            return report;
+        }
+        const row_count = category.rowCount();
+        for (category.columns, 0..) |column, column_index| {
+            for (category.columns[0..column_index]) |previous| {
+                if (std.ascii.eqlIgnoreCase(column.name, previous.name))
+                    report.add(.invalid_document_shape);
+            }
+            if (column.values.len != row_count) {
+                report.add(.invalid_document_shape);
+                return report;
+            }
+        }
+    }
     for (block.categories) |category| {
         if (classifyCategory(category.name) == null) report.add(.unknown_category);
     }
@@ -105,6 +143,15 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
         report.add(.missing_atom_site_column);
         return report;
     };
+    for (atom_site.columns, 0..) |column, index| {
+        if (!knownAtomSiteColumn(column.name)) {
+            report.add(.unknown_atom_site_column);
+        } else if (index >= known_atom_site_columns.len or
+            !std.mem.eql(u8, column.name, known_atom_site_columns[index]))
+        {
+            report.add(.atom_site_column_order);
+        }
+    }
     const columns = requiredColumns(atom_site) orelse {
         report.add(.missing_atom_site_column);
         return report;
@@ -118,11 +165,13 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
     defer sequence.deinit();
     var chain_entities = std.StringHashMap([]const u8).init(scratch);
     defer chain_entities.deinit();
+    var entity_lengths = std.StringHashMap(usize).init(scratch);
+    defer entity_lengths.deinit();
     var seen_chains = std.StringHashMap(void).init(scratch);
     defer seen_chains.deinit();
     var residue_confidence = std.StringHashMap(ConfidenceRef).init(scratch);
     defer residue_confidence.deinit();
-    try loadSequenceMaps(block, &sequence, &chain_entities, &report);
+    try loadSequenceMaps(block, &sequence, &chain_entities, &entity_lengths, &report);
 
     if (report.atoms == 0) {
         report.add(.empty_atom_site);
@@ -135,6 +184,7 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
     var residue_atom_index: usize = 0;
     var residue_b: []const u8 = "";
     var expected_seq: usize = 0;
+    var last_entity: ?[]const u8 = null;
 
     for (0..report.atoms) |row| {
         const chain = text(columns.label_asym_id, row);
@@ -144,8 +194,14 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
             !std.mem.eql(u8, last_chain.?, chain) or
             !std.mem.eql(u8, last_seq.?, seq);
         if (new_residue) {
-            if (last_chain != null) finishResidue(&report, residue_comp, residue_atom_index);
+            if (last_chain != null) {
+                finishResidue(&report, residue_comp, residue_atom_index);
+                if (!std.mem.eql(u8, last_chain.?, chain))
+                    finishChain(&report, last_entity.?, expected_seq, &entity_lengths);
+            }
             if (last_chain == null or !std.mem.eql(u8, last_chain.?, chain)) {
+                if (!identifierSafe(chain) or !identifierSafe(text(columns.label_entity_id, row)))
+                    report.add(.invalid_identifier);
                 if (seen_chains.contains(chain)) report.add(.sequence_mismatch);
                 try seen_chains.put(chain, {});
                 report.chains += 1;
@@ -157,6 +213,7 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
             if (parsed_seq != expected_seq) report.add(.sequence_mismatch);
             report.residues += 1;
             last_chain = chain;
+            last_entity = text(columns.label_entity_id, row);
             last_seq = seq;
             residue_comp = comp;
             residue_atom_index = 0;
@@ -226,7 +283,27 @@ pub fn analyze(allocator: std.mem.Allocator, document: model.Document) !Report {
         analyzeCoordinate(&report, text(columns.y, row));
         analyzeCoordinate(&report, text(columns.z, row));
     }
-    if (last_chain != null) finishResidue(&report, residue_comp, residue_atom_index);
+    if (last_chain != null) {
+        finishResidue(&report, residue_comp, residue_atom_index);
+        finishChain(&report, last_entity.?, expected_seq, &entity_lengths);
+    }
+    if (seen_chains.count() != chain_entities.count()) report.add(.sequence_mismatch);
+    var chain_iterator = chain_entities.keyIterator();
+    while (chain_iterator.next()) |chain| {
+        if (!seen_chains.contains(chain.*)) report.add(.sequence_mismatch);
+    }
+    var entity_iterator = entity_lengths.keyIterator();
+    while (entity_iterator.next()) |entity| {
+        var referenced = false;
+        var mapped_entities = chain_entities.valueIterator();
+        while (mapped_entities.next()) |mapped| {
+            if (std.mem.eql(u8, entity.*, mapped.*)) {
+                referenced = true;
+                break;
+            }
+        }
+        if (!referenced) report.add(.sequence_mismatch);
+    }
     try validateLocalConfidence(block, &residue_confidence, report.residues, &report);
 
     report.coordinate_scale = pow10(report.coordinate_decimal_places) orelse {
@@ -321,8 +398,8 @@ fn validateLocalConfidence(
         if (std.mem.eql(u8, text(metric_name, row), "pLDDT") and
             std.mem.eql(u8, text(metric_mode, row), "local"))
         {
+            if (plddt_id != null) report.add(.local_confidence_mismatch);
             plddt_id = text(metric_id, row);
-            break;
         }
     }
     const expected_metric_id = plddt_id orelse {
@@ -359,7 +436,10 @@ fn validateLocalConfidence(
     defer seen.deinit();
     var key_buffer: [128]u8 = undefined;
     for (0..local.rowCount()) |row| {
-        if (!std.mem.eql(u8, text(id, row), expected_metric_id)) continue;
+        if (!std.mem.eql(u8, text(id, row), expected_metric_id)) {
+            report.add(.other_local_confidence);
+            continue;
+        }
         matched += 1;
         const key = sequenceKeyBuffer(&key_buffer, text(asym, row), text(seq, row)) orelse {
             report.add(.local_confidence_mismatch);
@@ -382,6 +462,7 @@ fn loadSequenceMaps(
     block: model.DataBlock,
     sequence: *std.StringHashMap([]const u8),
     chain_entities: *std.StringHashMap([]const u8),
+    entity_lengths: *std.StringHashMap(usize),
     report: *Report,
 ) !void {
     const seq_category = block.category("entity_poly_seq") orelse {
@@ -401,7 +482,12 @@ fn loadSequenceMaps(
         return;
     };
     for (0..seq_category.rowCount()) |row| {
-        const key = try sequenceKey(sequence.allocator, text(entity, row), text(num, row));
+        const entity_id = text(entity, row);
+        const number = std.fmt.parseInt(usize, text(num, row), 10) catch 0;
+        const expected = (entity_lengths.get(entity_id) orelse 0) + 1;
+        if (number != expected) report.add(.sequence_mismatch);
+        try entity_lengths.put(entity_id, number);
+        const key = try sequenceKey(sequence.allocator, entity_id, text(num, row));
         try sequence.put(key, text(mon, row));
     }
 
@@ -417,8 +503,12 @@ fn loadSequenceMaps(
         report.add(.missing_sequence_mapping);
         return;
     };
-    for (0..asym.rowCount()) |row|
+    for (0..asym.rowCount()) |row| {
+        if (!identifierSafe(text(asym_id, row)) or !identifierSafe(text(asym_entity, row)))
+            report.add(.invalid_identifier);
+        if (chain_entities.contains(text(asym_id, row))) report.add(.sequence_mismatch);
         try chain_entities.put(text(asym_id, row), text(asym_entity, row));
+    }
 }
 
 fn sequenceKey(allocator: std.mem.Allocator, entity: []const u8, seq: []const u8) ![]u8 {
@@ -432,6 +522,27 @@ fn sequenceKeyBuffer(buffer: []u8, entity: []const u8, seq: []const u8) ?[]const
 fn finishResidue(report: *Report, comp: []const u8, actual_count: usize) void {
     const topology = atomTopology(comp) orelse return;
     if (actual_count != topology.len) report.add(.atom_topology_mismatch);
+}
+
+fn finishChain(
+    report: *Report,
+    entity: []const u8,
+    actual_residues: usize,
+    entity_lengths: *const std.StringHashMap(usize),
+) void {
+    const expected = entity_lengths.get(entity) orelse {
+        report.add(.sequence_mismatch);
+        return;
+    };
+    if (actual_residues != expected) report.add(.sequence_mismatch);
+}
+
+fn identifierSafe(value: []const u8) bool {
+    if (value.len == 0 or !std.unicode.utf8ValidateSlice(value)) return false;
+    for (value) |byte| {
+        if (!(std.ascii.isAlphanumeric(byte) or byte == '_' or byte == '-' or byte == '.')) return false;
+    }
+    return true;
 }
 
 fn requiredColumns(category: model.Category) ?RequiredColumns {
@@ -458,6 +569,21 @@ fn requiredColumns(category: model.Category) ?RequiredColumns {
         .auth_comp_id = category.column("auth_comp_id") orelse return null,
     };
 }
+
+fn knownAtomSiteColumn(name: []const u8) bool {
+    for (known_atom_site_columns) |known| if (std.mem.eql(u8, name, known)) return true;
+    return false;
+}
+
+const known_atom_site_columns = [_][]const u8{
+    "group_PDB",          "id",              "type_symbol",
+    "label_atom_id",      "label_alt_id",    "label_comp_id",
+    "label_asym_id",      "label_entity_id", "label_seq_id",
+    "pdbx_PDB_ins_code",  "Cartn_x",         "Cartn_y",
+    "Cartn_z",            "occupancy",       "B_iso_or_equiv",
+    "pdbx_formal_charge", "auth_seq_id",     "auth_asym_id",
+    "pdbx_PDB_model_num", "auth_comp_id",
+};
 
 fn text(column: model.Column, row: usize) []const u8 {
     return column.values[row].text;
@@ -725,4 +851,121 @@ test "AF2 profile rejects a missing canonical atom" {
     const report = try analyze(std.testing.allocator, document);
     try std.testing.expect(!report.eligible());
     try std.testing.expectEqual(@as(usize, 1), report.count(.atom_topology_mismatch));
+}
+
+test "AF2 profile rejects sequence residues and chains absent from atom_site" {
+    const mmcif = @import("mmcif.zig");
+    const input = @embedFile("fixtures/af2-profile.cif");
+    const extra_residue = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        input,
+        "1 1 GLY n\n",
+        "1 1 GLY n\n1 2 ALA n\n",
+    );
+    defer std.testing.allocator.free(extra_residue);
+    var residue_document = try mmcif.parse(std.testing.allocator, extra_residue);
+    defer residue_document.deinit();
+    const residue_report = try analyze(std.testing.allocator, residue_document);
+    try std.testing.expect(!residue_report.eligible());
+    try std.testing.expect(residue_report.count(.sequence_mismatch) > 0);
+
+    const atomless_chain = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        input,
+        "A 1\n\nloop_\n_entity_poly_seq",
+        "A 1\nB 1\n\nloop_\n_entity_poly_seq",
+    );
+    defer std.testing.allocator.free(atomless_chain);
+    var chain_document = try mmcif.parse(std.testing.allocator, atomless_chain);
+    defer chain_document.deinit();
+    const chain_report = try analyze(std.testing.allocator, chain_document);
+    try std.testing.expect(!chain_report.eligible());
+    try std.testing.expect(chain_report.count(.sequence_mismatch) > 0);
+
+    const orphan_entity = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        input,
+        "1 1 GLY n\n",
+        "1 1 GLY n\n2 1 ALA n\n",
+    );
+    defer std.testing.allocator.free(orphan_entity);
+    var orphan_document = try mmcif.parse(std.testing.allocator, orphan_entity);
+    defer orphan_document.deinit();
+    const orphan_report = try analyze(std.testing.allocator, orphan_document);
+    try std.testing.expect(orphan_report.count(.sequence_mismatch) > 0);
+}
+
+test "unknown atom-site columns are never silently reconstructed" {
+    try std.testing.expect(knownAtomSiteColumn("Cartn_x"));
+    try std.testing.expect(!knownAtomSiteColumn("future_extension"));
+
+    const mmcif = @import("mmcif.zig");
+    const reordered = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        @embedFile("fixtures/af2-profile.cif"),
+        "_atom_site.group_PDB\n_atom_site.id\n",
+        "_atom_site.id\n_atom_site.group_PDB\n",
+    );
+    defer std.testing.allocator.free(reordered);
+    var document = try mmcif.parse(std.testing.allocator, reordered);
+    defer document.deinit();
+    const report = try analyze(std.testing.allocator, document);
+    try std.testing.expectEqual(@as(usize, 2), report.count(.atom_site_column_order));
+}
+
+test "duplicate local confidence rows are rejected" {
+    const mmcif = @import("mmcif.zig");
+    const duplicated = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        @embedFile("fixtures/af2-profile.cif"),
+        "A GLY 1 1 91.250 1 1\n",
+        "A GLY 1 1 91.250 1 1\nA GLY 1 1 91.250 1 2\n",
+    );
+    defer std.testing.allocator.free(duplicated);
+    var document = try mmcif.parse(std.testing.allocator, duplicated);
+    defer document.deinit();
+    const report = try analyze(std.testing.allocator, document);
+    try std.testing.expect(report.count(.local_confidence_mismatch) > 0);
+}
+
+test "duplicate category and column names are rejected" {
+    const mmcif = @import("mmcif.zig");
+    var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
+    defer source.deinit();
+
+    var duplicate_arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer duplicate_arena.deinit();
+    const allocator = duplicate_arena.allocator();
+    const categories = try allocator.alloc(model.Category, source.blocks[0].categories.len + 1);
+    @memcpy(categories[0..source.blocks[0].categories.len], source.blocks[0].categories);
+    categories[categories.len - 1] = source.blocks[0].categories[0];
+    const blocks = try allocator.alloc(model.DataBlock, 1);
+    blocks[0] = .{ .name = source.blocks[0].name, .categories = categories };
+    var duplicate_category = model.Document{ .arena = duplicate_arena, .blocks = blocks };
+    const category_report = try analyze(std.testing.allocator, duplicate_category);
+    try std.testing.expect(category_report.count(.invalid_document_shape) > 0);
+    duplicate_category = undefined;
+
+    var column_arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer column_arena.deinit();
+    const column_allocator = column_arena.allocator();
+    const copied_categories = try column_allocator.dupe(model.Category, source.blocks[0].categories);
+    const atom_site = source.blocks[0].category("atom_site").?;
+    const columns = try column_allocator.alloc(model.Column, atom_site.columns.len + 1);
+    @memcpy(columns[0..atom_site.columns.len], atom_site.columns);
+    columns[columns.len - 1] = atom_site.columns[0];
+    for (copied_categories) |*category| {
+        if (std.mem.eql(u8, category.name, "atom_site")) category.columns = columns;
+    }
+    const column_blocks = try column_allocator.alloc(model.DataBlock, 1);
+    column_blocks[0] = .{ .name = source.blocks[0].name, .categories = copied_categories };
+    var duplicate_column = model.Document{ .arena = column_arena, .blocks = column_blocks };
+    const column_report = try analyze(std.testing.allocator, duplicate_column);
+    try std.testing.expect(column_report.count(.invalid_document_shape) > 0);
+    duplicate_column = undefined;
 }

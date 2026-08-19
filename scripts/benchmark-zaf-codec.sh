@@ -17,10 +17,21 @@ cd "$root"
 zig build -Doptimize=ReleaseFast
 binary=zig-out/bin/zbcif
 
-"$binary" zaf-encode --preset minimal "$input" "$output/model.zaf"
-"$binary" zaf-decode "$output/model.zaf" "$output/model.decoded.cif"
-"$root/scripts/verify-zaf-minimal.py" "$input" "$output/model.decoded.cif" >&2
-zstd -q -19 -f "$output/model.zaf" -o "$output/model.zaf.zst"
+for preset in minimal arena archive; do
+    "$binary" zaf-encode --preset "$preset" "$input" "$output/model.$preset.zaf"
+    "$binary" zaf-decode "$output/model.$preset.zaf" "$output/model.$preset.decoded.cif"
+    "$root/scripts/verify-zaf-minimal.py" "$input" "$output/model.$preset.decoded.cif" >&2
+    zstd -q -19 -f "$output/model.$preset.zaf" -o "$output/model.$preset.zaf.zst"
+done
+
+if [ "${input%.zst}" != "$input" ]; then
+    zstd -q -d -c "$input" > "$output/source.cif"
+    archive_source="$output/source.cif"
+else
+    archive_source="$input"
+fi
+"$root/scripts/compare_cif.py" "$archive_source" "$output/model.archive.decoded.cif" \
+    --label archive --allow-numeric-lexical-in atom_site >&2
 
 "$binary" convert "$input" "$output/model.bcif"
 zstd -q -19 -f "$output/model.bcif" -o "$output/model.bcif.zst"
@@ -33,7 +44,11 @@ else
 fi
 
 printf 'artifact\tbytes\n'
-for artifact in model.zaf model.zaf.zst model.bcif model.bcif.zst; do
+for artifact in \
+    model.minimal.zaf model.minimal.zaf.zst \
+    model.arena.zaf model.arena.zaf.zst \
+    model.archive.zaf model.archive.zaf.zst \
+    model.bcif model.bcif.zst; do
     bytes=$(wc -c < "$output/$artifact" | tr -d ' ')
     printf '%s\t%s\n' "$artifact" "$bytes"
 done

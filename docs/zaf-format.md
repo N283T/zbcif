@@ -1,75 +1,113 @@
-# Experimental ZAF v1 minimal format
+# Experimental ZAF v1 format
 
-This document describes the byte layout implemented by the development branch.
-It is an experimental format, not a stable compatibility promise.  The first
-public prerelease tag will freeze this layout for that prerelease only.
+This document describes the byte layout implemented in the `0.2.0-alpha`
+series. It is experimental and is not yet a stable compatibility promise.
+Alpha.2 decoders retain compatibility with alpha.1 `minimal` files.
 
-All multibyte fixed-width integers are little-endian.  `varuint` is unsigned
-LEB128.  Text is UTF-8 prefixed by a `varuint` byte length.  Array and section
-sizes are checked before allocation or access.
+All multibyte fixed-width integers are little-endian. `varuint` is canonical
+unsigned LEB128; decoders reject overlong encodings. Text is UTF-8 prefixed by
+a `varuint` byte length. Array and section sizes are checked before access.
 
-## File layout
+## Common file layout
 
 | Field | Encoding | Current value |
 | --- | --- | --- |
 | magic/version | 4 bytes | `ZAF\x01` |
 | profile | `u8` | `1` = AF2 standard-AA |
-| preset | `u8` | `2` = minimal |
+| wire preset | `u8` | archive `0`, arena `1`, minimal `2`, custom `3` |
 | coordinate predictor | `u8` | `1` = axis delta |
 | coordinate decimal places | `u8` | file-adaptive |
 | pLDDT decimal places | `u8` | file-adaptive |
-| omission manifest | `u16` | `0x007f` for minimal |
-| data-block name | length + bytes | source block name |
+| omission manifest | `u16` | feature bits below |
+| data-block name | length + UTF-8 | source block name |
 | chain count | `varuint` | at least one |
 | chains | repeated record | described below |
 | coordinate stream length | `varuint` | bytes |
-| coordinate stream | bytes | ZigZag/LEB128 residuals |
+| coordinate stream | bytes | canonical ZigZag/LEB128 residuals |
+| preset metadata | conditional | absent only for `minimal` |
 | checksum | `u32` | CRC-32/ISO-HDLC over every preceding byte |
 
-Each chain record contains:
+Each chain record contains its chain ID, entity ID, residue count, one built-in
+amino-acid code per residue, and one scaled pLDDT `varuint` per residue. Atom
+count, names, elements, component identity, and ordering are derived from the
+sequence and the built-in AlphaFold heavy-atom topology. No ModelCIF dictionary
+is embedded or required at runtime.
 
-1. chain ID string;
-2. entity ID string;
-3. residue count as `varuint`;
-4. one byte per residue selecting one of the built-in 20 amino acids;
-5. one `varuint` scaled pLDDT value per residue.
+Coordinates are interleaved x/y/z scaled integers. The first value of each
+axis is stored directly; following values store `current - previous`. All
+arithmetic is checked and decoding must consume the section exactly. This is a
+lossless integer predictor, not coordinate quantization.
 
-Atom count, names, elements, residue/component identity, and atom ordering are
-derived from the sequence and built-in AlphaFold heavy-atom topology.  The file
-does not store a ModelCIF dictionary.
+CRC-32 detects accidental corruption only. It is not an authenticity or
+security mechanism.
 
-Coordinates are interleaved by atom as x/y/z.  The first value of each axis is
-stored directly.  Following values store `current - previous` on that axis.
-Every signed integer uses ZigZag followed by unsigned LEB128.  Decoding uses
-checked integer arithmetic and must consume the coordinate section exactly.
+## Presets and omission manifest
 
-## Minimal omission manifest
-
-The seven set bits explicitly report omission of:
+The manifest describes the effective output policy, even when the input has no
+values in a group.
 
 | Bit | Omitted feature |
 | ---: | --- |
 | 0 | optional identifier metadata |
 | 1 | cross-references |
-| 2 | global confidence metrics |
+| 2 | optional confidence metadata (global and non-core local metrics) |
 | 3 | provenance/audit data |
 | 4 | citations |
 | 5 | software and protocol data |
 | 6 | secondary-structure annotations |
+| 7 | unknown or unclassified metadata |
+| 8 | auxiliary structural metadata beyond the mandatory core projection |
 
-Sequence, chain/entity mapping, exact decimal coordinates, and residue-local
-pLDDT are retained.  Encoding requires the literal CLI option
-`--preset minimal`; there is deliberately no lossy default.
+Sequence, chain/entity mapping, exact decimal coordinates, and one residue-local
+pLDDT metric are mandatory core data and cannot be dropped.
+
+| Preset | Manifest | Meaning |
+| --- | ---: | --- |
+| `archive` | `0x0000` | retain all source metadata semantically |
+| `arena` | `0x00f8` | keep identifiers, cross-references, and confidence |
+| `minimal` | `0x01ff` | core data only |
+| `custom` | varies | result of explicit `--keep`/`--drop` overrides |
+
+Alpha.1 minimal files used `0x007f`, before bits 7 and 8 existed. The alpha.2
+decoder accepts that wire value but normalizes its effective policy to
+`0x01ff`; clear legacy bits never imply that unknown or auxiliary metadata was
+retained. An encoder selects wire preset `custom` whenever effective omissions
+differ from the named base preset. The custom payload records the base preset
+as one `u8`, so an archive file with an override is never mislabeled archive.
+
+## Metadata section
+
+`archive`, `arena`, and `custom` append the following after coordinates:
+
+1. custom base-preset `u8`, only when wire preset is `custom`;
+2. atom-site insertion index as `varuint`;
+3. metadata byte length as `varuint`;
+4. a BinaryCIF 0.3.0 metadata document of that length.
+
+The metadata document has the same block name and contains retained source
+categories in source order, but never `_atom_site`. On decode, `_atom_site` is
+reconstructed from core data and inserted at the recorded position. If
+confidence metadata was omitted, canonical local-pLDDT categories are also
+generated. If identifier or auxiliary structural metadata is dropped by an
+override, canonical `_entry`, `_entity`, `_entity_poly`, `_struct_asym`, and
+`_entity_poly_seq` core projections are generated as needed. The embedded
+BinaryCIF is an implementation codec, not an assertion
+that a `.zaf` file is a standard BinaryCIF file.
+
+Archive stores retained metadata as all-string BinaryCIF columns, preserving
+block/category/column names and order, row order, exact present-value text, and
+distinct `.`/`?` masks. CIF whitespace and quoting are not preserved. The
+recipe-generated `_atom_site` may normalize a numerically equivalent decimal
+spelling (`1.0` versus `1.000`), while preserving its exact decimal value.
 
 ## Decoder checks
 
-The decoder rejects bad magic/version/profile/preset/predictor, checksum
-failure, truncated or trailing data, oversized counts, invalid residue codes,
-invalid confidence ranges, duplicate chain IDs, conflicting sequences for a
-shared entity ID, coordinate arithmetic overflow, and coordinate count
-mismatch.
-
-The reconstructed minimal mmCIF uses the original atom identity and author/
-label mappings required by the profile.  Decimal values are formatted at the
-file scale.  Thus an input spelling such as `1.2` may become `1.200`, while its
-decimal numeric value remains exactly equal.
+The decoder rejects unsupported header values, manifest/preset contradictions,
+bad checksum, invalid UTF-8, non-canonical or overflowing varints, truncated or
+trailing data, invalid residue/confidence values, duplicate chain IDs,
+conflicting shared-entity sequences, coordinate overflow/count mismatch, and
+malformed or contradictory metadata documents. The current implementation also
+caps a standalone file at 4,096 chains, 1,000,000 residues, and 20,000,000 atoms
+before large model allocations. Embedded metadata decoding additionally bounds
+MessagePack nesting/container items, schema dimensions, total values, encoding
+depth, and transform source sizes before allocating their declared outputs.

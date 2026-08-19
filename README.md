@@ -39,7 +39,10 @@ scripts/compare-reference.sh test-data/minimal.cif
 scripts/convert-tree.sh --jobs 8 input-directory output-directory
 zig build run -- zaf-analyze model.cif.zst
 scripts/benchmark-zaf-coordinates.sh model.cif.zst
+zig build run -- zaf-encode --preset archive model.cif.zst model.archive.zaf
+zig build run -- zaf-encode --preset arena model.cif.zst model.arena.zaf
 zig build run -- zaf-encode --preset minimal model.cif.zst model.zaf
+zig build run -- zaf-encode --preset arena --keep secondary-structure model.cif.zst model.custom.zaf
 zig build run -- zaf-inspect model.zaf
 zig build run -- zaf-decode model.zaf model.minimal.cif
 scripts/benchmark-zaf-codec.sh model.cif.zst
@@ -54,6 +57,8 @@ integer predictor measurements are in
 [`docs/zaf-corpus-analysis.md`](docs/zaf-corpus-analysis.md).  This is a design
 and validation phase; `.zaf` is an alpha format without a stable compatibility
 promise.
-The currently implemented experimental minimal byte layout is described in
-[`docs/zaf-format.md`](docs/zaf-format.md). Lossy encoding always requires the
-explicit `--preset minimal` option.
+The implemented experimental standalone layout and omission manifest are
+described in [`docs/zaf-format.md`](docs/zaf-format.md). Encoding always
+requires an explicit `archive`, `arena`, or `minimal` preset; feature-group
+overrides use `--keep` and `--drop`, and the resulting file is marked `custom`
+when it differs from its base preset.
