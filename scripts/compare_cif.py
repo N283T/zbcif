@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -143,7 +144,15 @@ def add_column(block: Block, category_name: str, column_name: str, values: list[
 
 
 def parse(path: Path) -> list[Block]:
-    stream = list(tokens(path.read_text(encoding="utf-8")))
+    if path.suffix == ".zst":
+        text = subprocess.run(
+            ["zstd", "-q", "-d", "-c", path],
+            check=True,
+            stdout=subprocess.PIPE,
+        ).stdout.decode("utf-8")
+    else:
+        text = path.read_text(encoding="utf-8")
+    stream = list(tokens(text))
     blocks: list[Block] = []
     i = 0
     block: Block | None = None
@@ -216,7 +225,12 @@ def numerically_equal(left: str, right: str) -> bool:
         return False
 
 
-def compare(expected: list[Block], actual: list[Block], max_examples: int) -> dict[str, object]:
+def compare(
+    expected: list[Block],
+    actual: list[Block],
+    max_examples: int,
+    numeric_lexical_categories: set[str] | None = None,
+) -> dict[str, object]:
     errors: list[str] = []
     lexical_changes: list[str] = []
     counts = {"blocks": len(expected), "categories": 0, "columns": 0, "rows": 0, "values": 0, "masked": 0}
@@ -257,7 +271,15 @@ def compare(expected: list[Block], actual: list[Block], max_examples: int) -> di
                         error(f"{column_location}[{row}] mask: expected {want_mask}, actual {got_mask}")
                     elif want_mask == "present" and want.text != got.text:
                         if numerically_equal(want.text, got.text):
-                            if len(lexical_changes) < max_examples:
+                            if (
+                                numeric_lexical_categories is not None
+                                and category_key not in numeric_lexical_categories
+                            ):
+                                error(
+                                    f"{column_location}[{row}] exact text: "
+                                    f"expected {want.text!r}, actual {got.text!r}"
+                                )
+                            elif len(lexical_changes) < max_examples:
                                 lexical_changes.append(f"{column_location}[{row}]: {want.text!r} -> {got.text!r}")
                         else:
                             error(f"{column_location}[{row}] value: expected {want.text!r}, actual {got.text!r}")
@@ -278,9 +300,21 @@ def main() -> int:
     parser.add_argument("--label", default="comparison")
     parser.add_argument("--json", type=Path, help="also write the report as JSON")
     parser.add_argument("--max-examples", type=int, default=12)
+    parser.add_argument(
+        "--allow-numeric-lexical-in",
+        action="append",
+        default=None,
+        metavar="CATEGORY",
+        help="when supplied, numeric spelling changes are errors outside these categories",
+    )
     args = parser.parse_args()
     try:
-        report = compare(parse(args.expected), parse(args.actual), args.max_examples)
+        allowed = (
+            {name.lower().removeprefix("_") for name in args.allow_numeric_lexical_in}
+            if args.allow_numeric_lexical_in is not None
+            else None
+        )
+        report = compare(parse(args.expected), parse(args.actual), args.max_examples, allowed)
     except (OSError, UnicodeError, CifError) as exc:
         print(f"{args.label}: ERROR: {exc}", file=sys.stderr)
         return 2

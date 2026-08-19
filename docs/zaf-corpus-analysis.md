@@ -94,14 +94,14 @@ pLDDT.
 | current zbcif BinaryCIF | 65,958,512 | 209.11% |
 | current zbcif BinaryCIF + zstd-19 | 17,017,574 | 53.95% |
 | ZAF minimal | 7,983,064 | 25.31% |
-| ZAF minimal + zstd-19 | 7,530,771 | 23.87% |
+| ZAF minimal + zstd-19 | 7,529,827 | 23.87% |
 
 ZAF minimal plus zstd-19 is 44.25% of the corresponding full BinaryCIF plus
 zstd-19 size. Most ZAF bytes are already packed coordinate residuals, so outer
 zstd reduces the raw ZAF batch by only 5.67%.
 
 For the held-out 3,104-atom heterodimer, the complete self-contained minimal
-file is 19,556 bytes raw and 18,315 bytes with zstd-19, versus 85,947 and 29,666
+file is 19,556 bytes raw and 18,313 bytes with zstd-19, versus 85,947 and 29,666
 bytes for full BinaryCIF respectively. The largest structure in the sampled
 homodimer set (2,548 residues, 19,796 atoms) also passed independent exact
 round-trip verification; its source CIF zstd is 390,285 bytes and raw minimal
@@ -109,5 +109,65 @@ ZAF is 124,475 bytes.
 
 These comparisons are intentionally labeled `minimal`: the size reduction
 includes explicitly manifested metadata omission and must not be presented as
-an archive-semantic comparison. `archive` and `arena` presets remain future
-work.
+an archive-semantic comparison.
+
+## Metadata presets (alpha.2)
+
+The standalone `arena` and `archive` projections were subsequently implemented
+and independently checked over the same 1,000-file heterodimer batch. Every
+file encoded and decoded; minimal and arena outputs passed the independent core
+verifier, while archive outputs passed the independent all-category/all-column
+semantic comparator. The archive comparison covers category/column names and
+order, row order and multiplicity, values, and `.`/`?` masks. Numerically equal
+lexical spelling is allowed to change only in the recipe-generated
+`_atom_site`; retained metadata text is exact. The strict comparator mode that
+turns a numeric-looking metadata spelling change into a failure passed all
+1,000 files.
+
+| Batch-0 representation | Raw bytes | zstd-19 bytes | Relative to full BCIF + zstd |
+| --- | ---: | ---: | ---: |
+| ZAF minimal | 7,983,064 | 7,529,827 | 44.25% |
+| ZAF arena | 40,233,335 | 12,114,227 | 71.19% |
+| ZAF archive | 70,004,352 | 16,295,398 | 95.76% |
+| current zbcif BinaryCIF | 65,958,512 | 17,017,574 | 100.00% |
+
+Thus archive preserves retained metadata text exactly and remains 4.24% smaller
+than the current general BinaryCIF after identical per-file zstd-19
+compression. Its raw representation is 6.13% larger because all retained
+metadata uses string dictionaries rather than schema-free numeric inference.
+Arena retains identifiers, cross-references, and confidence and is 28.81%
+smaller than full BinaryCIF + zstd. These are standalone-file results; they do
+not use dataset-shared templates.
+
+On the held-out 3,104-atom heterodimer, minimal/arena/archive are respectively
+19,556/57,831/88,427 bytes raw and 18,313/25,010/29,043 bytes with zstd-19.
+Archive again passes the independent 34-category, 191-column, 71,702-value
+semantic comparison. It is 2.10% smaller than full BinaryCIF after zstd-19
+(29,043 versus 29,666 bytes), while its raw all-string metadata makes it larger
+(88,427 versus 85,947 bytes).
+
+The hardened predicate was rerun on the deterministic 1,000-file homodimer
+sample after adding bidirectional sequence/chain completeness checks. All 1,000
+remain eligible. Minimal encode/decode was also independently verified across
+that sample, including row multiplicity and explicit chain/entity mappings.
+
+## Shared-template opportunity
+
+Read-only metadata measurement over 1,000 heterodimers and 1,000 homodimers
+found that standalone arena metadata costs approximately 1.41--1.44 KB/model
+when the corresponding source CIF text is compressed independently. Optional
+archive metadata costs approximately 4.90--5.25 KB/model by the same upper-bound
+measurement.
+
+Thirteen categories, including audit, citation, chemical-component,
+ModelCIF model-list, QA-definition, and software-parameter tables, are
+semantically shared across essentially all measured files. They total about
+6.8 MB of raw CIF text per 1,000 models but compress to about 4 KB when
+concatenated corpus-wide. Homodimers contain at least two software/protocol
+families (998 ColabFold-like and two OpenFold-like in the sample), so a future
+collection must use explicit template IDs plus inline exceptions rather than a
+single hard-coded NVIDIA template. Four homodimers omit secondary-structure
+categories entirely; absence is a valid optional state.
+
+These results justify a future collection layer, but standalone ZAF correctness
+does not depend on shared templates.

@@ -10,6 +10,20 @@ pub const EncodeError = error{ ColumnTooLarge, InconsistentRowCount, InvalidUtf8
 /// Integer and exact fixed-point columns use adaptive BinaryCIF integer
 /// transforms; other columns use dictionary encoded StringArray values.
 pub fn encode(allocator: std.mem.Allocator, document: model.Document) (EncodeError || std.mem.Allocator.Error)![]u8 {
+    return encodeWithColumnMode(allocator, document, false);
+}
+
+/// Encode every present value as a StringArray token. This is useful for an
+/// opaque semantic payload whose numeric-looking text must remain byte-exact.
+pub fn encodeAllStrings(allocator: std.mem.Allocator, document: model.Document) (EncodeError || std.mem.Allocator.Error)![]u8 {
+    return encodeWithColumnMode(allocator, document, true);
+}
+
+fn encodeWithColumnMode(
+    allocator: std.mem.Allocator,
+    document: model.Document,
+    all_strings: bool,
+) (EncodeError || std.mem.Allocator.Error)![]u8 {
     var out = Msgpack.init(allocator);
     errdefer out.deinit();
 
@@ -18,19 +32,19 @@ pub fn encode(allocator: std.mem.Allocator, document: model.Document) (EncodeErr
     try keyString(&out, "encoder", "zbcif 0.1.0");
     try out.string("dataBlocks");
     try out.array(document.blocks.len);
-    for (document.blocks) |block| try encodeBlock(allocator, &out, block);
+    for (document.blocks) |block| try encodeBlock(allocator, &out, block, all_strings);
     return out.finish();
 }
 
-fn encodeBlock(allocator: std.mem.Allocator, out: *Msgpack, block: model.DataBlock) !void {
+fn encodeBlock(allocator: std.mem.Allocator, out: *Msgpack, block: model.DataBlock, all_strings: bool) !void {
     try out.map(2);
     try keyString(out, "header", block.name);
     try out.string("categories");
     try out.array(block.categories.len);
-    for (block.categories) |category| try encodeCategory(allocator, out, category);
+    for (block.categories) |category| try encodeCategory(allocator, out, category, all_strings);
 }
 
-fn encodeCategory(allocator: std.mem.Allocator, out: *Msgpack, category: model.Category) !void {
+fn encodeCategory(allocator: std.mem.Allocator, out: *Msgpack, category: model.Category, all_strings: bool) !void {
     const row_count = category.rowCount();
     for (category.columns) |column| {
         if (column.values.len != row_count) return error.InconsistentRowCount;
@@ -43,7 +57,12 @@ fn encodeCategory(allocator: std.mem.Allocator, out: *Msgpack, category: model.C
     try out.uint(row_count);
     try out.string("columns");
     try out.array(category.columns.len);
-    for (category.columns) |column| try encodeColumn(allocator, out, column);
+    for (category.columns) |column| {
+        if (all_strings)
+            try encodeStringColumn(allocator, out, column)
+        else
+            try encodeColumn(allocator, out, column);
+    }
 }
 
 fn encodeColumn(allocator: std.mem.Allocator, out: *Msgpack, column: model.Column) !void {
@@ -399,4 +418,20 @@ test "does not classify CIF symmetry codes as integers" {
     const bytes = try encode(std.testing.allocator, document);
     defer std.testing.allocator.free(bytes);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "StringArray") != null);
+}
+
+test "all-string mode preserves numeric-looking metadata text" {
+    const mmcif = @import("mmcif.zig");
+    const reader = @import("bcif_reader.zig");
+    var source = try mmcif.parse(
+        std.testing.allocator,
+        "data_demo\nloop_\n_citation.journal_id_csd\n'0006'\n",
+    );
+    defer source.deinit();
+    const bytes = try encodeAllStrings(std.testing.allocator, source);
+    defer std.testing.allocator.free(bytes);
+    var decoded = try reader.parse(std.testing.allocator, bytes);
+    defer decoded.deinit();
+    const value = decoded.blocks[0].category("citation").?.column("journal_id_csd").?.values[0];
+    try std.testing.expectEqualStrings("0006", value.text);
 }

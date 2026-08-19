@@ -28,6 +28,8 @@ A v1 input must have:
   profile;
 - sequence/component, chain/entity, atom name/element, and author/label
   mappings that agree with the reconstructable values;
+- exactly the 20 profile `_atom_site` columns in canonical order, so archive
+  reconstruction cannot change a source column schema;
 - sequential atom IDs, no alternate locations or insertion codes, occupancy
   1, and no formal charges;
 - finite plain-decimal coordinates that can be represented as signed 64-bit
@@ -71,22 +73,20 @@ Metadata that is not derivable is governed by feature groups.  The provisional
 presets are:
 
 - `archive`: retain every non-reconstructable CIF value, giving semantic CIF
-  round-trip losslessness (category/column names, row order, numeric or string
-  value semantics, and `.` versus `?`; not source whitespace, quoting, or an
-  equivalent numeric lexical spelling such as `1.0` versus `1.00`);
+  round-trip losslessness (category/column names, row order, retained metadata
+  text, and `.` versus `?`; not source whitespace/quoting or the equivalent
+  decimal spelling of recipe-generated `_atom_site` values);
 - `arena`: retain identifiers, sequences/chains, local and global confidence,
   and cross-references; drop provenance prose, citations, software, protocol,
   and secondary-structure annotations only when recorded in the manifest;
 - `minimal`: retain sequence, chain boundaries, exact coordinates, and local
   confidence only.
 
-`--keep` and `--drop` overrides will name feature groups, not raw implementation
-fields.  Every non-archive file carries a manifest of omitted groups.  Unknown
-categories or columns cause `archive` encoding to fail until they can be stored
-opaquely; they must never be discarded implicitly.
-
-The exact category-to-feature mapping remains provisional until corpus analysis
-is complete.
+`--keep` and `--drop` overrides name feature groups, not raw implementation
+fields. Every file carries the effective omission policy. Unknown categories
+are preserved opaquely by archive, and are dropped by arena/minimal only under
+the explicit `unknown-metadata` manifest bit. Unknown `_atom_site` columns are
+rejected because that category is always reconstructed rather than stored.
 
 The 34-category NVIDIA profile currently maps as follows.  A category can have
 a reconstructable structural projection plus retained optional fields; for
@@ -95,7 +95,7 @@ example, `_entity` IDs are reconstructed while its descriptions belong to
 
 | Feature group | NVIDIA categories | `archive` | `arena` | `minimal` |
 | --- | --- | --- | --- | --- |
-| structural recipe | `_chem_comp`, `_struct_asym`, `_atom_type`, `_entity_poly_seq`, `_atom_site`, `_pdbx_poly_seq_scheme` | recipe + exceptions | recipe | recipe |
+| structural recipe | `_chem_comp`, `_struct_asym`, `_atom_type`, `_entity_poly_seq`, `_atom_site`, `_pdbx_poly_seq_scheme` | keep source + exact recipe | keep source + exact recipe | core recipe; auxiliary metadata explicitly dropped |
 | identifiers | `_entry`, `_entity`, `_entity_poly`, `_ma_data`, `_ma_model_list` | keep | keep | drop optional fields |
 | cross references | `_struct_ref`, `_struct_ref_seq`, `_database_2`, `_ma_target_ref_db_details`, `_ma_target_entity`, `_ma_target_entity_instance` | keep | keep | drop |
 | confidence | `_ma_qa_metric`, `_ma_qa_metric_global`, `_ma_qa_metric_local` | keep | keep | local pLDDT only |
@@ -108,13 +108,29 @@ This table is exhaustive for the measured corpus signature.  Categories outside
 it are unknown input, not an implied drop.  Before encoder work, the mapping is
 implemented as a versioned table and tested for exhaustive classification.
 
+The alpha.2 standalone implementation uses conservative category-level
+projection. A retained category is stored in full, including unrecognized
+columns; a dropped category is covered by its feature bit. This can retain more
+than a future tag-level codec, but cannot silently discard individual fields.
+`_ma_qa_metric` and `_ma_qa_metric_local` are retained together when optional
+confidence is kept. When it is dropped, exactly one validated local pLDDT is
+regenerated as core data.
+Identifier and auxiliary-structure overrides likewise regenerate the mandatory
+entity declarations, sequences, and chain mapping; only non-core fields remain
+omitted. The corresponding CLI feature names are `identifiers`,
+`cross-references`, `optional-confidence`, `provenance`, `citations`,
+`software-protocol`, `secondary-structure`, `unknown-metadata`, and
+`structural-metadata`. The earlier `global-confidence` spelling remains an
+accepted alpha alias, but bit 2 covers all optional confidence, including
+non-core local metrics.
+
 ## Containers
 
-The first implementation provides a self-contained `.zaf` minimal file with
-magic `ZAF\x01`, exact coordinate and pLDDT streams, an explicit omission
-manifest, and a CRC-32 checksum. Dataset-level shared templates and indexes are a separate
-collection container and must not be required to decode a standalone file.
-Their design follows standalone codec and corpus benchmarks.
+The implementation provides self-contained `.zaf` files with magic `ZAF\x01`,
+exact coordinate and pLDDT streams, an explicit omission manifest, optional
+embedded metadata, and a CRC-32 checksum. Dataset-level shared templates and
+indexes are a separate future collection container and are never required to
+decode a standalone file.
 
 ## Development gates
 

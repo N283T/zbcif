@@ -34,6 +34,14 @@ def values(category, name: str) -> list[str]:
     return [token.text for token in category.columns[name]]
 
 
+def rows(category, names: tuple[str, ...]) -> list[tuple[str, ...]]:
+    columns = [values(category, name) for name in names]
+    row_counts = {len(column) for column in category.columns.values()}
+    if len(row_counts) != 1:
+        raise ValueError(f"_{category.name}: non-rectangular category")
+    return list(zip(*columns, strict=True))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
@@ -74,34 +82,52 @@ def main() -> None:
                     raise ValueError(f"atom_site.{name}[{row}]: {want} != {got}")
             raise ValueError(f"atom_site.{name} count differs")
 
-    def sequence_map(blocks, path: Path):
+    def sequence_rows(blocks, path: Path):
         sequence = category(blocks, path, "entity_poly_seq")
-        return {
-            (entity, int(number)): component
-            for entity, number, component in zip(
-                values(sequence, "entity_id"),
-                values(sequence, "num"),
-                values(sequence, "mon_id"),
+        return sorted(
+            (entity, int(number), component)
+            for entity, number, component in rows(
+                sequence, ("entity_id", "num", "mon_id")
             )
-        }
+        )
 
-    if sequence_map(source_blocks, args.source) != sequence_map(decoded_blocks, args.decoded):
-        raise ValueError("entity_poly_seq mapping differs")
+    if sequence_rows(source_blocks, args.source) != sequence_rows(decoded_blocks, args.decoded):
+        raise ValueError("entity_poly_seq rows or multiplicity differ")
 
-    def confidence_map(blocks, path: Path):
+    def chain_rows(blocks, path: Path):
+        chains = category(blocks, path, "struct_asym")
+        return sorted(rows(chains, ("id", "entity_id")))
+
+    if chain_rows(source_blocks, args.source) != chain_rows(decoded_blocks, args.decoded):
+        raise ValueError("struct_asym chain/entity rows or multiplicity differ")
+
+    def confidence_rows(blocks, path: Path):
+        metric = category(blocks, path, "ma_qa_metric")
+        local_ids = [
+            metric_id
+            for metric_id, name, mode in rows(metric, ("id", "name", "mode"))
+            if name == "pLDDT" and mode == "local"
+        ]
+        if len(local_ids) != 1:
+            raise ValueError(f"{path}: expected exactly one local pLDDT definition")
         confidence = category(blocks, path, "ma_qa_metric_local")
-        return {
-            (chain, int(seq)): (component, Decimal(value))
-            for chain, seq, component, value in zip(
-                values(confidence, "label_asym_id"),
-                values(confidence, "label_seq_id"),
-                values(confidence, "label_comp_id"),
-                values(confidence, "metric_value"),
+        return sorted(
+            (chain, int(seq), component, Decimal(value))
+            for chain, seq, component, metric_id, value in rows(
+                confidence,
+                (
+                    "label_asym_id",
+                    "label_seq_id",
+                    "label_comp_id",
+                    "metric_id",
+                    "metric_value",
+                ),
             )
-        }
+            if metric_id == local_ids[0]
+        )
 
-    if confidence_map(source_blocks, args.source) != confidence_map(decoded_blocks, args.decoded):
-        raise ValueError("local pLDDT mapping differs")
+    if confidence_rows(source_blocks, args.source) != confidence_rows(decoded_blocks, args.decoded):
+        raise ValueError("local pLDDT rows or multiplicity differ")
     print(
         f"verified minimal semantics: {len(values(source_atom, 'id'))} atoms, "
         f"exact decimal coordinates and local pLDDT"

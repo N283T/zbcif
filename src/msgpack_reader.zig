@@ -69,14 +69,31 @@ pub const Reader = struct {
     allocator: std.mem.Allocator,
     input: []const u8,
     position: usize = 0,
+    max_container_items: usize = 1_000_000,
+    max_depth: usize = 64,
+    container_items: usize = 0,
 
     pub fn init(allocator: std.mem.Allocator, input: []const u8) Reader {
         return .{ .allocator = allocator, .input = input };
     }
 
+    pub fn initWithLimits(
+        allocator: std.mem.Allocator,
+        input: []const u8,
+        max_container_items: usize,
+        max_depth: usize,
+    ) Reader {
+        return .{
+            .allocator = allocator,
+            .input = input,
+            .max_container_items = max_container_items,
+            .max_depth = max_depth,
+        };
+    }
+
     /// Read exactly one MessagePack value and reject trailing bytes.
     pub fn read(self: *Reader) (Error || std.mem.Allocator.Error)!Value {
-        const value = try self.readValue();
+        const value = try self.readValue(0);
         if (self.position != self.input.len) {
             value.deinit(self.allocator);
             return error.TrailingData;
@@ -84,11 +101,12 @@ pub const Reader = struct {
         return value;
     }
 
-    fn readValue(self: *Reader) (Error || std.mem.Allocator.Error)!Value {
+    fn readValue(self: *Reader, depth: usize) (Error || std.mem.Allocator.Error)!Value {
+        if (depth > self.max_depth) return error.InvalidMessagePack;
         const marker = try self.byte();
         if (marker <= 0x7f) return .{ .unsigned = marker };
-        if (marker >= 0x80 and marker <= 0x8f) return self.readMap(marker & 0x0f);
-        if (marker >= 0x90 and marker <= 0x9f) return self.readArray(marker & 0x0f);
+        if (marker >= 0x80 and marker <= 0x8f) return self.readMap(marker & 0x0f, depth + 1);
+        if (marker >= 0x90 and marker <= 0x9f) return self.readArray(marker & 0x0f, depth + 1);
         if (marker >= 0xa0 and marker <= 0xbf) return .{ .string = try self.bytes(marker & 0x1f) };
         if (marker >= 0xe0) return .{ .integer = @as(i8, @bitCast(marker)) };
 
@@ -112,26 +130,28 @@ pub const Reader = struct {
             0xd9 => .{ .string = try self.bytes(try self.byte()) },
             0xda => .{ .string = try self.bytes(try self.big(u16)) },
             0xdb => .{ .string = try self.bytes(try self.length32()) },
-            0xdc => self.readArray(try self.big(u16)),
-            0xdd => self.readArray(try self.length32()),
-            0xde => self.readMap(try self.big(u16)),
-            0xdf => self.readMap(try self.length32()),
+            0xdc => self.readArray(try self.big(u16), depth + 1),
+            0xdd => self.readArray(try self.length32(), depth + 1),
+            0xde => self.readMap(try self.big(u16), depth + 1),
+            0xdf => self.readMap(try self.length32(), depth + 1),
             else => error.UnsupportedMessagePackType,
         };
     }
 
-    fn readArray(self: *Reader, length: usize) !Value {
+    fn readArray(self: *Reader, length: usize, depth: usize) !Value {
+        try self.reserveContainerItems(length);
         const values = try self.allocator.alloc(Value, length);
         var initialized: usize = 0;
         errdefer {
             for (values[0..initialized]) |value| value.deinit(self.allocator);
             self.allocator.free(values);
         }
-        while (initialized < length) : (initialized += 1) values[initialized] = try self.readValue();
+        while (initialized < length) : (initialized += 1) values[initialized] = try self.readValue(depth);
         return .{ .array = values };
     }
 
-    fn readMap(self: *Reader, length: usize) !Value {
+    fn readMap(self: *Reader, length: usize, depth: usize) !Value {
+        try self.reserveContainerItems(length);
         const pairs = try self.allocator.alloc(Pair, length);
         var initialized: usize = 0;
         errdefer {
@@ -142,8 +162,8 @@ pub const Reader = struct {
             self.allocator.free(pairs);
         }
         while (initialized < length) : (initialized += 1) {
-            const key = try self.readValue();
-            const value = self.readValue() catch |err| {
+            const key = try self.readValue(depth);
+            const value = self.readValue(depth) catch |err| {
                 key.deinit(self.allocator);
                 return err;
             };
@@ -171,6 +191,12 @@ pub const Reader = struct {
 
     fn length32(self: *Reader) Error!usize {
         return std.math.cast(usize, try self.big(u32)) orelse error.InvalidMessagePack;
+    }
+
+    fn reserveContainerItems(self: *Reader, length: usize) Error!void {
+        self.container_items = std.math.add(usize, self.container_items, length) catch
+            return error.InvalidMessagePack;
+        if (self.container_items > self.max_container_items) return error.InvalidMessagePack;
     }
 };
 
@@ -204,4 +230,16 @@ test "looks up MessagePack binary map keys used by python-ihm" {
     var reader = Reader.init(arena.allocator(), &input);
     const root = try reader.read();
     try std.testing.expectEqualStrings("0.19", root.field("version").?.binary);
+}
+
+test "container lengths and nesting are bounded before allocation" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const huge_array = [_]u8{ 0xdd, 0xff, 0xff, 0xff, 0xff };
+    var items = Reader.initWithLimits(arena.allocator(), &huge_array, 16, 8);
+    try std.testing.expectError(error.InvalidMessagePack, items.read());
+
+    const nested = [_]u8{ 0x91, 0x91, 0x91, 0xc0 };
+    var depth = Reader.initWithLimits(arena.allocator(), &nested, 16, 1);
+    try std.testing.expectError(error.InvalidMessagePack, depth.read());
 }

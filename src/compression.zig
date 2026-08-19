@@ -1,6 +1,7 @@
 const std = @import("std");
 const Io = std.Io;
 const flate = std.compress.flate;
+pub const default_decompressed_limit: usize = 1024 * 1024 * 1024;
 
 pub fn gzipAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
     var output: Io.Writer.Allocating = .init(allocator);
@@ -14,22 +15,42 @@ pub fn gzipAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
 }
 
 pub fn gunzipAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
+    return gunzipAllocLimit(allocator, input, default_decompressed_limit);
+}
+
+pub fn gunzipAllocLimit(allocator: std.mem.Allocator, input: []const u8, limit: usize) ![]u8 {
     var source: Io.Reader = .fixed(input);
     var history: [flate.max_window_len]u8 = undefined;
     var decompressor: flate.Decompress = .init(&source, .gzip, &history);
-    var output: Io.Writer.Allocating = .init(allocator);
-    errdefer output.deinit();
-    _ = try decompressor.reader.streamRemaining(&output.writer);
-    return output.toOwnedSlice();
+    return readRemainingAlloc(allocator, &decompressor.reader, limit);
 }
 
 pub fn unzstdAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
+    return unzstdAllocLimit(allocator, input, default_decompressed_limit);
+}
+
+pub fn unzstdAllocLimit(allocator: std.mem.Allocator, input: []const u8, limit: usize) ![]u8 {
     var source: Io.Reader = .fixed(input);
-    var decompressor: std.compress.zstd.Decompress = .init(&source, &.{}, .{});
-    var output: Io.Writer.Allocating = .init(allocator);
-    errdefer output.deinit();
-    _ = try decompressor.reader.streamRemaining(&output.writer);
-    return output.toOwnedSlice();
+    const window = try allocator.alloc(
+        u8,
+        std.compress.zstd.default_window_len + std.compress.zstd.block_size_max,
+    );
+    defer allocator.free(window);
+    var decompressor: std.compress.zstd.Decompress = .init(&source, window, .{});
+    return readRemainingAlloc(allocator, &decompressor.reader, limit);
+}
+
+fn readRemainingAlloc(allocator: std.mem.Allocator, reader: *Io.Reader, limit: usize) ![]u8 {
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(allocator);
+    var buffer: [64 * 1024]u8 = undefined;
+    while (true) {
+        const count = try reader.readSliceShort(&buffer);
+        if (count > limit -| output.items.len) return error.DecompressedTooLarge;
+        try output.appendSlice(allocator, buffer[0..count]);
+        if (count != buffer.len) break;
+    }
+    return output.toOwnedSlice(allocator);
 }
 
 test "gzip round trip" {
@@ -39,6 +60,10 @@ test "gzip round trip" {
     const restored = try gunzipAlloc(std.testing.allocator, compressed);
     defer std.testing.allocator.free(restored);
     try std.testing.expectEqualStrings(input, restored);
+    try std.testing.expectError(
+        error.DecompressedTooLarge,
+        gunzipAllocLimit(std.testing.allocator, compressed, input.len - 1),
+    );
 }
 
 test "zstd decompression" {
@@ -47,4 +72,8 @@ test "zstd decompression" {
     const restored = try unzstdAlloc(std.testing.allocator, &compressed);
     defer std.testing.allocator.free(restored);
     try std.testing.expectEqualStrings("hello", restored);
+    try std.testing.expectError(
+        error.DecompressedTooLarge,
+        unzstdAllocLimit(std.testing.allocator, &compressed, 4),
+    );
 }

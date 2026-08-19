@@ -9,6 +9,28 @@ pub const EncodeError = error{
     UnrepresentableValue,
 };
 
+/// Validate that a document can be emitted as mmCIF without allocating the
+/// encoded text. This is also used by archive-profile encoders before they
+/// promise a semantic CIF reconstruction.
+pub fn validate(document: model.Document) EncodeError!void {
+    if (document.blocks.len == 0) return error.EmptyDocument;
+    for (document.blocks) |block| {
+        if (!validName(block.name, false)) return error.InvalidName;
+        for (block.categories) |category| {
+            if (!validName(category.name, true)) return error.InvalidName;
+            if (category.columns.len == 0) return error.EmptyCategory;
+            const row_count = category.rowCount();
+            for (category.columns) |column| {
+                if (!validName(column.name, false)) return error.InvalidName;
+                if (column.values.len != row_count) return error.InconsistentRowCount;
+                for (column.values) |value| {
+                    if (value.kind == .present) _ = try valueStyle(value.text);
+                }
+            }
+        }
+    }
+}
+
 const ValueStyle = enum {
     unquoted,
     single_quoted,
@@ -23,7 +45,7 @@ pub fn encode(allocator: std.mem.Allocator, document: model.Document) (EncodeErr
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(allocator);
 
-    if (document.blocks.len == 0) return error.EmptyDocument;
+    try validate(document);
 
     for (document.blocks, 0..) |block, block_index| {
         if (!validName(block.name, false)) return error.InvalidName;
