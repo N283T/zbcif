@@ -6,6 +6,7 @@ pub const bcif_reader = @import("bcif_reader.zig");
 pub const compression = @import("compression.zig");
 pub const zaf_profile = @import("zaf_profile.zig");
 pub const zaf_coordinates = @import("zaf_coordinates.zig");
+pub const zaf = @import("zaf.zig");
 
 pub const Document = document.Document;
 pub const DataBlock = document.DataBlock;
@@ -22,4 +23,5 @@ test {
     _ = @import("compression.zig");
     _ = @import("zaf_profile.zig");
     _ = @import("zaf_coordinates.zig");
+    _ = @import("zaf.zig");
 }

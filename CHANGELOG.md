@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0-alpha.1] - 2026-08-19
 
 ### Added
 
@@ -14,6 +14,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   scaled-integer coordinate predictor benchmark streams.
 - Transparent zstd input plus independent predictor verification and corpus
   benchmark documentation. No stable `.zaf` wire format is released yet.
+- Experimental self-contained ZAF v1 `minimal` encoder, decoder, inspector,
+  omission manifest, CRC validation, and independently verified mmCIF
+  reconstruction. Lossy encoding requires explicit `--preset minimal`.
 
 ## [0.1.0] - 2026-08-19
 
