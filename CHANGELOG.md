@@ -24,6 +24,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Reproducible rate-distortion harness covering exact and quantized size,
   zstd-19 size, time/RSS, independent atom identity and coordinate comparison,
   RMSD, maximum errors, interface displacement, and contact preservation.
+- Micro-aggregated and percentile interface-contact metrics that distinguish a
+  pathological one-contact minimum from corpus-wide preservation.
 
 ### Security
 
@@ -33,13 +35,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Performance
 
-- On independently verified deterministic samples of 100 homodimers and 100
-  heterodimers, a 0.02-angstrom step reduced native minimal files by 27.50% and
-  25.82%, and per-record zstd-19 bytes by 34.77% and 30.83%, respectively.
+- On independently verified deterministic samples of 1,000 homodimers and
+  1,000 heterodimers, a 0.02-angstrom step reduced native minimal files by
+  27.15% and 25.77%, and per-record zstd-19 bytes by 34.61% and 30.83%,
+  respectively. All 10,000 exact/bounded records passed identity and exact
+  Decimal error-bound checks.
   Atom RMSD was about 0.01 angstrom and every component/atom stayed within the
   exact 0.01/0.017321-angstrom theoretical bounds.
-- A 0.05-angstrom step reduced native bytes by 37.90%/41.60% and zstd-19 bytes
-  by 46.43%/43.90% for homo/heterodimers at about 0.025-angstrom atom RMSD.
+- A 0.05-angstrom step reduced native bytes by 37.79%/41.56% and zstd-19 bytes
+  by 46.34%/43.88% for homo/heterodimers at about 0.025-angstrom atom RMSD.
 
 ## [0.3.0-alpha.2] - 2026-08-20
 

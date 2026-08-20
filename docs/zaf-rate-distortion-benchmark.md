@@ -148,3 +148,19 @@ The four reference repositories used by the probe are:
 - `github.com/refresh-bio/protestar`
 - `github.com/kad-ecoli/pdc`
 - `github.com/lukestaniscia/PIC`
+
+## Local reference-build status
+
+The pinned source trees were inspected without modifying them:
+
+| Project | Revision | Local build/result |
+| --- | --- | --- |
+| Foldcomp | `fde8aacce305` (`v1.0.0`) | CMake/Ninja build succeeded on Apple Silicon using Nix-provided OpenMP; an NVIDIA heterodimer was split into separate `A` and `B` FCZ files, so a fair dimer adapter must reassemble and validate both chains explicitly |
+| ProteStAr | `6e5a50e73189` | Apple Clang reached an upstream `matrix.h` member-name compile error; it remains source-only rather than silently disappearing from the denominator |
+| PDC | `c49393d8b9b9` | Apple Clang build and bundled monomer round trip succeeded; the real NVIDIA heterodimer input aborted, so the corpus result must be reported as a failure/rejection rather than a size result |
+| PIC | `fbfc6ffd62ea` | extensions built in an isolated `uv` Python 3.12 environment and a smoke round trip confirmed coordinate loss; its image/sidecar semantics still require a dedicated projection adapter |
+
+These build outcomes are environment evidence, not comparable benchmark rows.
+Only an adapter that independently verifies the resulting atom identities,
+chain placement, and declared semantic projection can promote a reference tool
+from `contract_only` to an executed result.
