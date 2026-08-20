@@ -24,6 +24,10 @@ fn run(init: std.process.Init) !void {
         return error.InvalidArguments;
     }
 
+    if (std.mem.eql(u8, args[1], "zaf-collect")) {
+        return runZafCollect(init, allocator, args, stderr);
+    }
+
     if (std.mem.eql(u8, args[1], "inspect") and args.len == 3) {
         const input = try readInput(init, allocator, args[2]);
         var document = try parseInput(allocator, args[2], input);
@@ -221,6 +225,184 @@ fn run(init: std.process.Init) !void {
     return error.InvalidArguments;
 }
 
+fn runZafCollect(
+    init: std.process.Init,
+    allocator: std.mem.Allocator,
+    args: []const []const u8,
+    stderr: *Io.Writer,
+) !void {
+    if (args.len < 4) {
+        try stderr.writeAll("zaf-collect requires pack, list, extract, unpack, or verify\n");
+        return error.InvalidArguments;
+    }
+    const command = args[2];
+    if (std.mem.eql(u8, command, "pack")) {
+        var templates = true;
+        var input_list_path: ?[]const u8 = null;
+        var argument: usize = 3;
+        while (argument < args.len and std.mem.startsWith(u8, args[argument], "--")) {
+            if (std.mem.eql(u8, args[argument], "--templates") and argument + 1 < args.len) {
+                if (std.mem.eql(u8, args[argument + 1], "auto"))
+                    templates = true
+                else if (std.mem.eql(u8, args[argument + 1], "none"))
+                    templates = false
+                else {
+                    try stderr.writeAll("--templates must be auto or none\n");
+                    return error.InvalidArguments;
+                }
+                argument += 2;
+            } else if (std.mem.eql(u8, args[argument], "--input-list") and argument + 1 < args.len) {
+                input_list_path = args[argument + 1];
+                argument += 2;
+            } else {
+                try stderr.writeAll("unknown zaf-collect pack option\n");
+                return error.InvalidArguments;
+            }
+        }
+        if (argument >= args.len) return error.InvalidArguments;
+        const output_path = args[argument];
+        argument += 1;
+        if (!std.mem.endsWith(u8, output_path, ".zafc")) {
+            try stderr.writeAll("collection output must end in .zafc\n");
+            return error.InvalidArguments;
+        }
+        var paths: std.ArrayList([]const u8) = .empty;
+        for (args[argument..]) |path| try paths.append(allocator, path);
+        if (input_list_path) |list_path| {
+            const list = try Io.Dir.cwd().readFileAlloc(init.io, list_path, allocator, .limited(max_input_bytes));
+            var lines = std.mem.splitScalar(u8, list, '\n');
+            while (lines.next()) |line_with_cr| {
+                const line = std.mem.trimEnd(u8, line_with_cr, "\r");
+                if (line.len != 0) try paths.append(allocator, line);
+            }
+        }
+        if (paths.items.len == 0) {
+            try stderr.writeAll("zaf-collect pack requires at least one input\n");
+            return error.InvalidArguments;
+        }
+        try ensureOutputAbsent(init, output_path);
+        const inputs = try allocator.alloc(zbcif.zaf_collection.Input, paths.items.len);
+        var total_input_bytes: usize = 0;
+        for (paths.items, 0..) |path, index| {
+            const uncompressed_path = if (std.mem.endsWith(u8, path, ".zst")) path[0 .. path.len - 4] else path;
+            if (!std.mem.endsWith(u8, uncompressed_path, ".zaf")) {
+                try stderr.print("collection input must end in .zaf or .zaf.zst: {s}\n", .{path});
+                return error.InvalidArguments;
+            }
+            const bytes = try readInput(init, allocator, path);
+            total_input_bytes = std.math.add(usize, total_input_bytes, bytes.len) catch
+                return error.InputTooLarge;
+            if (total_input_bytes > max_input_bytes) return error.InputTooLarge;
+            inputs[index] = .{ .bytes = bytes };
+        }
+        const encoded = try zbcif.zaf_collection.pack(allocator, inputs, .{ .templates = templates });
+        try writeOutputPreserve(init, output_path, encoded);
+        var view = try zbcif.zaf_collection.open(allocator, encoded);
+        defer view.deinit();
+        const stats = try zbcif.zaf_collection.statistics(view);
+        try stderr.print(
+            "record_count: {d}\ntemplate_count: {d}\ntemplate_refs: {d}\ninline_categories: {d}\ninput_bytes: {d}\ncollection_bytes: {d}\n",
+            .{ view.records.len, view.templates.len, stats.template_references, stats.inline_categories, total_input_bytes, encoded.len },
+        );
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "list")) {
+        if (args.len != 4 and !(args.len == 5 and std.mem.eql(u8, args[3], "--long")))
+            return error.InvalidArguments;
+        const path = args[args.len - 1];
+        try rejectExternallyCompressedCollection(path);
+        const file = try Io.Dir.cwd().openFile(init.io, path, .{});
+        defer file.close(init.io);
+        var view = try zbcif.zaf_collection_file.openFile(allocator, init.io, file);
+        defer view.deinit();
+        var stdout_buffer: [64 * 1024]u8 = undefined;
+        var stdout_file_writer: Io.File.Writer = .init(.stdout(), init.io, &stdout_buffer);
+        const stdout = &stdout_file_writer.interface;
+        defer stdout.flush() catch {};
+        try stdout.print(
+            "format: ZAF collection v1\ntemplate_count: {d}\nrecord_count: {d}\n",
+            .{ view.templates.len, view.records.len },
+        );
+        for (view.records) |record| {
+            if (args.len == 5)
+                try stdout.print("{s}\t{s}\t0x{x}\t{d}\t{d}\t{d}\n", .{
+                    record.id,
+                    @tagName(record.wire_preset),
+                    record.effective_omissions,
+                    record.chains,
+                    record.residues,
+                    record.atoms,
+                })
+            else
+                try stdout.print("{s}\n", .{record.id});
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "extract") and args.len == 6) {
+        try rejectExternallyCompressedCollection(args[3]);
+        try ensureOutputAbsent(init, args[5]);
+        const file = try Io.Dir.cwd().openFile(init.io, args[3], .{});
+        defer file.close(init.io);
+        var view = try zbcif.zaf_collection_file.openFile(allocator, init.io, file);
+        defer view.deinit();
+        const standalone = try view.extract(allocator, args[4]);
+        try writeOutputPreserve(init, args[5], standalone);
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "unpack") and args.len == 5) {
+        try rejectExternallyCompressedCollection(args[3]);
+        try Io.Dir.cwd().createDir(init.io, args[4], .default_dir);
+        errdefer Io.Dir.cwd().deleteTree(init.io, args[4]) catch {};
+        const file = try Io.Dir.cwd().openFile(init.io, args[3], .{});
+        defer file.close(init.io);
+        var view = try zbcif.zaf_collection_file.openFile(allocator, init.io, file);
+        defer view.deinit();
+        for (view.records, 0..) |record, index| {
+            const standalone = try view.extractIndex(allocator, index);
+            const output_path = try std.fmt.allocPrint(allocator, "{s}/{s}.zaf", .{ args[4], record.id });
+            try writeOutputPreserve(init, output_path, standalone);
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "verify")) {
+        const full = args.len == 5 and std.mem.eql(u8, args[3], "--full");
+        if ((!full and args.len != 4) or (full and args.len != 5)) return error.InvalidArguments;
+        const path = args[args.len - 1];
+        try rejectExternallyCompressedCollection(path);
+        const file = try Io.Dir.cwd().openFile(init.io, path, .{});
+        defer file.close(init.io);
+        var view = try zbcif.zaf_collection_file.openFile(allocator, init.io, file);
+        defer view.deinit();
+        if (full) try view.verifyFull(allocator);
+        try stderr.print("verified records={d} templates={d} mode={s}\n", .{
+            view.records.len,
+            view.templates.len,
+            if (full) "full" else "index",
+        });
+        return;
+    }
+
+    try stderr.writeAll("unknown zaf-collect command\n");
+    return error.InvalidArguments;
+}
+
+fn rejectExternallyCompressedCollection(path: []const u8) !void {
+    if (std.mem.endsWith(u8, path, ".zst") or std.mem.endsWith(u8, path, ".gz"))
+        return error.ExternallyCompressedCollectionNotSeekable;
+}
+
+fn ensureOutputAbsent(init: std.process.Init, path: []const u8) !void {
+    _ = Io.Dir.cwd().statFile(init.io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return,
+        else => return err,
+    };
+    return error.OutputAlreadyExists;
+}
+
 fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
     const bytes = try Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(max_input_bytes));
     return if (std.mem.endsWith(u8, path, ".gz"))
@@ -232,6 +414,19 @@ fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const
 }
 
 fn writeOutput(init: std.process.Init, path: []const u8, bytes: []const u8) !void {
+    return writeOutputMode(init, path, bytes, false);
+}
+
+fn writeOutputPreserve(init: std.process.Init, path: []const u8, bytes: []const u8) !void {
+    return writeOutputMode(init, path, bytes, true);
+}
+
+fn writeOutputMode(
+    init: std.process.Init,
+    path: []const u8,
+    bytes: []const u8,
+    preserve_destination: bool,
+) !void {
     var nonce_bytes: [8]u8 = undefined;
     init.io.random(&nonce_bytes);
     const nonce = std.mem.readInt(u64, &nonce_bytes, .little);
@@ -247,7 +442,10 @@ fn writeOutput(init: std.process.Init, path: []const u8, bytes: []const u8) !voi
         try file_writer.interface.flush();
         try file.sync(init.io);
     }
-    try cwd.rename(temporary_path, cwd, path, init.io);
+    if (preserve_destination)
+        try cwd.renamePreserve(temporary_path, cwd, path, init.io)
+    else
+        try cwd.rename(temporary_path, cwd, path, init.io);
 }
 
 fn featureListMask(value: []const u8) ?u16 {
@@ -327,6 +525,11 @@ fn usage(writer: *Io.Writer) !void {
         \\  zbcif zaf-encode --preset <archive|arena|minimal> [--keep group] [--drop group] <input> <output.zaf>
         \\  zbcif zaf-decode <input.zaf[.zst]> <output.cif[.gz]>
         \\  zbcif zaf-inspect <input.zaf[.zst]>
+        \\  zbcif zaf-collect pack [--templates auto|none] [--input-list FILE] <output.zafc> <input.zaf...>
+        \\  zbcif zaf-collect list [--long] <collection.zafc>
+        \\  zbcif zaf-collect extract <collection.zafc> <record-id> <output.zaf>
+        \\  zbcif zaf-collect unpack <collection.zafc> <output-directory>
+        \\  zbcif zaf-collect verify [--full] <collection.zafc>
         \\  zbcif convert <input.{cif,bcif}[.gz]> <output.{cif,bcif}[.gz]>
         \\
     );
