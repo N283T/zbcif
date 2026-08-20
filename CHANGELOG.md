@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0-alpha.2] - 2026-08-20
+
+### Added
+
+- Compact AF2 monomer, homodimer, and heterodimer core grammars that make
+  canonical `A`/`B` chain identities implicit, preserve either observed
+  heterodimer entity ordering, and store a homodimer sequence/topology once.
+- Adaptive homodimer paired rigid predictor using a deterministic fixed-point
+  transform plus exact integer residual deltas. The decoder is integer-only;
+  coordinates remain exact scaled integers with no RMSD error or quantization.
+- `--shape auto|general|monomer|homodimer|heterodimer`, shape/predictor inspect
+  output, independent actual-wire corpus verification, and compact-profile
+  archive/collection/adversarial tests.
+
+### Compatibility
+
+- New decoders retain the complete alpha.1/alpha.2 general-profile decode path.
+  `--shape general` emits that explicit core grammar. Older decoders reject the
+  new compact profile bytes or predictor ID cleanly rather than misdecoding.
+
+### Performance
+
+- On 1,000 NVIDIA homodimers, complete minimal ZAF size fell from 33,812,099
+  to 29,961,609 bytes (11.39%); per-file zstd-19 size fell from 30,614,440 to
+  27,525,896 bytes (10.09%). All 1,000 actual wire streams decoded to exact
+  source coordinates; rigid was selected for 968 files and axis delta for 32.
+- On 1,000 NVIDIA heterodimers, the compact A/B grammar saved exactly 8,000
+  bytes while independently preserving all coordinates and both observed
+  entity-number orderings.
+- Repacking the identical 1,000-homodimer archive sample reduced the native
+  random-access collection from 40,505,761 to 36,726,528 bytes (9.33%); full
+  verification and 1,000/1,000 byte-identical extracts passed.
+
 ## [0.3.0-alpha.1] - 2026-08-20
 
 ### Added

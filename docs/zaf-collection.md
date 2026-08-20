@@ -231,7 +231,7 @@ Record entries are sorted by bytewise record ID and contain:
 | frame offset | `u64` |
 | frame size | `u64` |
 | payload CRC | `u32` |
-| standalone profile | `u8` |
+| standalone packed profile/shape byte | `u8` |
 | standalone wire preset | `u8` |
 | effective omissions | `u16` |
 | chain count | `u32` |

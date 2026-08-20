@@ -52,7 +52,7 @@ mislabel the format version with the python-ihm package version.
 Run `scripts/compare-reference.sh INPUT.cif` to repeat the size and semantic
 round-trip checks with the pinned Mol* version.
 
-## ZAF alpha.2 validation
+## ZAF alpha validation
 
 The AF2-specific format is checked independently from its Zig parser:
 
@@ -68,6 +68,10 @@ The AF2-specific format is checked independently from its Zig parser:
   comparison passed for archive;
 - the hardened eligibility predicate and minimal independent round trip passed
   a deterministic 1,000-file sample from 91,635 human homodimers.
+- the compact-shape and actual predictor wire verifier independently decoded
+  all coordinates for 1,000 homodimers and 1,000 heterodimers, checked both
+  observed heterodimer entity orders, and matched the source decimal scale;
+  paired rigid was selected for 968 homodimers and axis delta for 32.
 
 Malformed-input tests cover CRC corruption, alpha.1 manifest compatibility,
 overlong integer encodings, coordinate overflow boundaries, inconsistent shared

@@ -22,8 +22,10 @@ See [`docs/prior-art.md`](docs/prior-art.md) for locally available BinaryCIF ref
 - transparent `.gz` input and output;
 - transparent `.zst` input (including the NVIDIA AF2 corpus layout);
 - inspection and bidirectional mmCIF/BinaryCIF conversion commands;
-- AF2 standard-AA ZAF archive/arena/minimal profiles with exact scaled-integer
-  coordinates and explicit omission manifests;
+- AF2 standard-AA ZAF archive/arena/minimal profiles with compact
+  monomer/homodimer/heterodimer chain grammars, adaptive exact homodimer rigid
+  residual prediction, exact scaled-integer coordinates, and explicit omission
+  manifests;
 - deterministic `.zafc` collections with exact shared metadata templates,
   entry-local compression, indexed file-backed extraction, and full validation.
 
@@ -46,6 +48,7 @@ scripts/benchmark-zaf-coordinates.sh model.cif.zst
 zig build run -- zaf-encode --preset archive model.cif.zst model.archive.zaf
 zig build run -- zaf-encode --preset arena model.cif.zst model.arena.zaf
 zig build run -- zaf-encode --preset minimal model.cif.zst model.zaf
+zig build run -- zaf-encode --preset minimal --shape general model.cif.zst legacy-layout.zaf
 zig build run -- zaf-encode --preset arena --keep secondary-structure model.cif.zst model.custom.zaf
 zig build run -- zaf-inspect model.zaf
 zig build run -- zaf-decode model.zaf model.minimal.cif
@@ -55,6 +58,7 @@ zig build run -- zaf-collect list --long batch.zafc
 zig build run -- zaf-collect extract batch.zafc AF-example-model_v1 extracted.zaf
 zig build run -- zaf-collect verify --full batch.zafc
 scripts/benchmark-zaf-collection.sh archive-zaf-directory
+scripts/benchmark-zaf-dimer-predictors.sh homodimer-directory heterodimer-directory
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
@@ -70,7 +74,9 @@ The implemented experimental standalone layout and omission manifest are
 described in [`docs/zaf-format.md`](docs/zaf-format.md). Encoding always
 requires an explicit `archive`, `arena`, or `minimal` preset; feature-group
 overrides use `--keep` and `--drop`, and the resulting file is marked `custom`
-when it differs from its base preset.
+when it differs from its base preset. Compact chain-shape selection is automatic;
+`--shape general` retains the explicit legacy core grammar, while a forced
+`monomer`, `homodimer`, or `heterodimer` shape rejects a predicate mismatch.
 
 The experimental collection container, including exact shared
 metadata-category templates and inline exceptions, is specified in

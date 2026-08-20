@@ -190,6 +190,22 @@ indexed extraction. The gain is lower than for this heterodimer batch because
 the larger, model-specific coordinate core dominates and because the sample
 contains both ColabFold-like and OpenFold-like metadata families.
 
+The compact homodimer core and adaptive exact rigid predictor introduced in
+`0.3.0-alpha.2` were then rerun on that identical 1,000-file sample. Metadata
+template selection was unchanged (28 templates, 19,004 references, 13,986
+inline categories), isolating the dimer-aware core effect:
+
+| Metric | General core | Compact/adaptive core | Change |
+| --- | ---: | ---: | ---: |
+| Standalone archive ZAF total | 105,983,114 B | 102,203,936 B | **3.57% smaller** |
+| Standalone archive, per-file zstd-19 | 41,523,480 B | 38,583,177 B | **7.08% smaller** |
+| `.zafc` with templates | 40,505,761 B | 36,726,528 B | **9.33% smaller** |
+
+Full collection verification passed all 1,000 records, and extracting every
+record reproduced its compact standalone archive byte-for-byte (1,000/1,000).
+The collection remains randomly accessible; no outer collection compression
+was used for the reported native size.
+
 ## Reproducing the collection benchmark
 
 After `zaf-collect` exists, run:

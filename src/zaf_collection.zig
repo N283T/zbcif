@@ -331,7 +331,7 @@ pub fn pack(
             .frame_offset = frame.offset,
             .frame_size = frame.size,
             .payload_crc = frame.payload_crc,
-            .profile = zaf.profile_af2_standard_aa,
+            .profile = zaf.profileByte(decoded.shape),
             .wire_preset = decoded.wire_preset,
             .effective_omissions = decoded.omissions,
             .chains = @intCast(decoded.chains.len),
@@ -549,7 +549,7 @@ pub fn open(allocator: std.mem.Allocator, bytes: []const u8) !View {
                 .residues = try entry_cursor.fixed64(),
                 .atoms = try entry_cursor.fixed64(),
             };
-            if (records[index].profile != zaf.profile_af2_standard_aa)
+            _ = zaf.shapeFromProfileByte(records[index].profile) catch
                 return error.UnsupportedZafProfile;
             if (records[index].effective_omissions & ~zaf.known_omissions != 0)
                 return error.InvalidOmissionManifest;
@@ -823,7 +823,7 @@ fn validateExtractedInfo(
 ) !void {
     var decoded = try zaf.decode(allocator, standalone);
     defer decoded.deinit();
-    if (expected.profile != zaf.profile_af2_standard_aa or
+    if (expected.profile != zaf.profileByte(decoded.shape) or
         !std.mem.eql(u8, decoded.block_name, expected.id) or
         decoded.wire_preset != expected.wire_preset or decoded.omissions != expected.effective_omissions or
         decoded.chains.len != expected.chains or decoded.residueCount() != expected.residues or
@@ -1171,6 +1171,47 @@ test "minimal collection records have no metadata plan" {
     const restored = try extractIndex(std.testing.allocator, view, 0);
     defer std.testing.allocator.free(restored);
     try std.testing.expectEqualSlices(u8, standalone, restored);
+}
+
+test "collection preserves compact dimer core profiles" {
+    const mmcif = @import("mmcif.zig");
+    const homo_text = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        @embedFile("fixtures/af2-homodimer.cif"),
+        "data_af2_profile",
+        "data_compact_homo",
+    );
+    defer std.testing.allocator.free(homo_text);
+    const hetero_text = try std.mem.replaceOwned(
+        u8,
+        std.testing.allocator,
+        @embedFile("fixtures/af2-heterodimer.cif"),
+        "data_af2_profile",
+        "data_compact_hetero",
+    );
+    defer std.testing.allocator.free(hetero_text);
+    var homo = try mmcif.parse(std.testing.allocator, homo_text);
+    defer homo.deinit();
+    var hetero = try mmcif.parse(std.testing.allocator, hetero_text);
+    defer hetero.deinit();
+    const homo_zaf = try zaf.encodeWithOptions(std.testing.allocator, homo, .defaults(.archive));
+    defer std.testing.allocator.free(homo_zaf);
+    const hetero_zaf = try zaf.encodeWithOptions(std.testing.allocator, hetero, .defaults(.archive));
+    defer std.testing.allocator.free(hetero_zaf);
+    const inputs = [_]Input{ .{ .bytes = homo_zaf }, .{ .bytes = hetero_zaf } };
+    const encoded = try pack(std.testing.allocator, &inputs, .{});
+    defer std.testing.allocator.free(encoded);
+    var view = try open(std.testing.allocator, encoded);
+    defer view.deinit();
+    try std.testing.expectEqual(zaf.profileByte(.heterodimer), view.records[0].profile);
+    try std.testing.expectEqual(zaf.profileByte(.homodimer), view.records[1].profile);
+    const restored_homo = try extract(std.testing.allocator, view, "compact_homo");
+    defer std.testing.allocator.free(restored_homo);
+    const restored_hetero = try extract(std.testing.allocator, view, "compact_hetero");
+    defer std.testing.allocator.free(restored_hetero);
+    try std.testing.expectEqualSlices(u8, homo_zaf, restored_homo);
+    try std.testing.expectEqualSlices(u8, hetero_zaf, restored_hetero);
 }
 
 test "collection footer corruption is rejected" {
