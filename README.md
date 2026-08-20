@@ -26,6 +26,9 @@ See [`docs/prior-art.md`](docs/prior-art.md) for locally available BinaryCIF ref
   monomer/homodimer/heterodimer chain grammars, adaptive exact homodimer rigid
   residual prediction, exact scaled-integer coordinates, and explicit omission
   manifests;
+- explicitly lossy AF2 `ZAF-Q`/`.zafq` Cartesian-grid codec with an integer-only
+  error bound, mandatory loss manifest, source-coordinate digest, and separate
+  encode/decode/inspect commands; existing `.zaf` remains exact;
 - deterministic `.zafc` collections with exact shared metadata templates,
   entry-local compression, indexed file-backed extraction, and full validation.
 
@@ -52,6 +55,9 @@ zig build run -- zaf-encode --preset minimal --shape general model.cif.zst legac
 zig build run -- zaf-encode --preset arena --keep secondary-structure model.cif.zst model.custom.zaf
 zig build run -- zaf-inspect model.zaf
 zig build run -- zaf-decode model.zaf model.minimal.cif
+zig build run -- zafq-encode --preset minimal --coordinate-step 0.05 --accept-coordinate-loss model.cif.zst model.zafq
+zig build run -- zafq-inspect model.zafq
+zig build run -- zafq-decode model.zafq model.quantized.cif
 scripts/benchmark-zaf-codec.sh model.cif.zst
 zig build run -- zaf-collect pack batch.zafc models/*.archive.zaf
 zig build run -- zaf-collect list --long batch.zafc
@@ -59,6 +65,7 @@ zig build run -- zaf-collect extract batch.zafc AF-example-model_v1 extracted.za
 zig build run -- zaf-collect verify --full batch.zafc
 scripts/benchmark-zaf-collection.sh archive-zaf-directory
 scripts/benchmark-zaf-dimer-predictors.sh homodimer-directory heterodimer-directory
+scripts/benchmark-zaf-rate-distortion.sh homodimer-directory heterodimer-directory
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
@@ -77,6 +84,19 @@ overrides use `--keep` and `--drop`, and the resulting file is marked `custom`
 when it differs from its base preset. Compact chain-shape selection is automatic;
 `--shape general` retains the explicit legacy core grammar, while a forced
 `monomer`, `homodimer`, or `heterodimer` shape rejects a predicate mismatch.
+
+The bounded-coordinate sibling format is specified in
+[`docs/zafq-format.md`](docs/zafq-format.md). Its independent whole-file,
+coordinate-error, interface, timing, and reference-tool benchmark contract is
+documented in
+[`docs/zaf-rate-distortion-benchmark.md`](docs/zaf-rate-distortion-benchmark.md).
+The first independently verified 100-homodimer plus 100-heterodimer results are
+reported in [`docs/zafq-analysis.md`](docs/zafq-analysis.md).
+Lossy encoding has no default step and requires the literal
+`--accept-coordinate-loss`; `.zaf` and the exact ZAF API are unchanged.
+The multi-codec product direction, reference implementations, candidate codec
+registry, and later AF3/general-topology boundary are summarized in
+[`docs/codec-roadmap.md`](docs/codec-roadmap.md).
 
 The experimental collection container, including exact shared
 metadata-category templates and inline exceptions, is specified in

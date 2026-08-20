@@ -4,6 +4,10 @@ This document describes the byte layout implemented in the `0.2.0-alpha`
 series. It is experimental and is not yet a stable compatibility promise.
 Alpha.2 decoders retain compatibility with alpha.1 `minimal` files.
 
+This document specifies exact-coordinate `.zaf` only. The proposed bounded,
+explicitly lossy sibling is specified separately as
+[`ZAF-Q`](zafq-format.md); it does not change any `ZAF\x01` byte or guarantee.
+
 All multibyte fixed-width integers are little-endian. `varuint` is canonical
 unsigned LEB128; decoders reject overlong encodings. Text is UTF-8 prefixed by
 a `varuint` byte length. Array and section sizes are checked before access.
@@ -150,6 +154,10 @@ values in a group.
 
 Sequence, chain/entity mapping, exact decimal coordinates, and one residue-local
 pLDDT metric are mandatory core data and cannot be dropped.
+The `_zaf_coordinate_loss` category emitted by a decoded ZAF-Q file is also
+guarded against silent loss: exact ZAF encoding permits it when the effective
+policy retains unknown metadata (normally `archive`) and otherwise returns
+`LossHistoryWouldBeDropped`. This provenance guard changes no ZAF wire field.
 
 | Preset | Manifest | Meaning |
 | --- | ---: | --- |

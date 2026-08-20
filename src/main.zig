@@ -28,6 +28,18 @@ fn run(init: std.process.Init) !void {
         return runZafCollect(init, allocator, args, stderr);
     }
 
+    if (std.mem.eql(u8, args[1], "zafq-encode")) {
+        return runZafqEncode(init, allocator, args, stderr);
+    }
+
+    if (std.mem.eql(u8, args[1], "zafq-decode")) {
+        return runZafqDecode(init, allocator, args, stderr);
+    }
+
+    if (std.mem.eql(u8, args[1], "zafq-inspect")) {
+        return runZafqInspect(init, allocator, args, stderr);
+    }
+
     if (std.mem.eql(u8, args[1], "inspect") and args.len == 3) {
         const input = try readInput(init, allocator, args[2]);
         var document = try parseInput(allocator, args[2], input);
@@ -409,6 +421,170 @@ fn runZafCollect(
     return error.InvalidArguments;
 }
 
+fn runZafqEncode(
+    init: std.process.Init,
+    allocator: std.mem.Allocator,
+    args: []const []const u8,
+    stderr: *Io.Writer,
+) !void {
+    if (args.len < 9) {
+        try stderr.writeAll(
+            "zafq-encode requires --preset, --coordinate-step, --accept-coordinate-loss, input, and output\n",
+        );
+        return error.InvalidArguments;
+    }
+
+    var preset: ?zbcif.zaf.Preset = null;
+    var step: ?zbcif.zafq.DecimalStep = null;
+    var step_text: ?[]const u8 = null;
+    var accepted_loss = false;
+    var argument: usize = 2;
+    while (argument < args.len - 2) {
+        const option = args[argument];
+        if (std.mem.eql(u8, option, "--accept-coordinate-loss")) {
+            if (accepted_loss) return error.DuplicateOption;
+            accepted_loss = true;
+            argument += 1;
+            continue;
+        }
+        if (argument + 1 >= args.len - 2) return error.InvalidArguments;
+        if (std.mem.eql(u8, option, "--preset")) {
+            if (preset != null) return error.DuplicateOption;
+            const parsed = std.meta.stringToEnum(zbcif.zaf.Preset, args[argument + 1]) orelse {
+                try stderr.writeAll("preset must be archive, arena, or minimal\n");
+                return error.InvalidArguments;
+            };
+            if (parsed == .custom) {
+                try stderr.writeAll("custom is a wire preset and cannot be selected directly\n");
+                return error.InvalidArguments;
+            }
+            preset = parsed;
+        } else if (std.mem.eql(u8, option, "--coordinate-step")) {
+            if (step != null) return error.DuplicateOption;
+            step = zbcif.zafq.DecimalStep.parse(args[argument + 1]) catch {
+                try stderr.writeAll("coordinate step must be a positive plain decimal no greater than 1 angstrom\n");
+                return error.InvalidArguments;
+            };
+            step_text = args[argument + 1];
+        } else {
+            try stderr.print("unknown zafq-encode option: {s}\n", .{option});
+            return error.InvalidArguments;
+        }
+        argument += 2;
+    }
+    if (argument != args.len - 2 or preset == null or step == null or !accepted_loss) {
+        try stderr.writeAll(
+            "zafq-encode requires one --preset, one --coordinate-step, and --accept-coordinate-loss\n",
+        );
+        return error.InvalidArguments;
+    }
+
+    const input_path = args[args.len - 2];
+    const output_path = args[args.len - 1];
+    if (!std.mem.endsWith(u8, output_path, ".zafq")) {
+        try stderr.writeAll("ZAF-Q output must end in .zafq\n");
+        return error.InvalidArguments;
+    }
+    const input = try readInput(init, allocator, input_path);
+    var document = try parseInput(allocator, input_path, input);
+    defer document.deinit();
+    const encoded = try zbcif.zafq.encodeBounded(allocator, document, .{
+        .step = step.?,
+        .exact = .defaults(preset.?),
+    });
+    defer allocator.free(encoded);
+    var verified = try zbcif.zafq.decode(allocator, encoded);
+    defer verified.deinit();
+    try writeOutput(init, output_path, encoded);
+    try stderr.print(
+        "overall_semantics=lossy codec=cartesian_grid_v1 step={s} atoms={d} changed_atoms={d} rmsd_angstrom={d:.6} max_axis_error_angstrom={d:.6} bytes={d}\n",
+        .{
+            step_text.?,
+            verified.manifest.atomCount(),
+            verified.manifest.changed_atom_count,
+            verified.manifest.rmsdAngstrom(),
+            verified.manifest.maxAxisErrorAngstrom(),
+            encoded.len,
+        },
+    );
+}
+
+fn runZafqDecode(
+    init: std.process.Init,
+    allocator: std.mem.Allocator,
+    args: []const []const u8,
+    stderr: *Io.Writer,
+) !void {
+    if (args.len != 4) {
+        try stderr.writeAll("zafq-decode requires input.zafq and output.cif[.gz]\n");
+        return error.InvalidArguments;
+    }
+    const input = try readInput(init, allocator, args[2]);
+    var decoded = try zbcif.zafq.decode(allocator, input);
+    defer decoded.deinit();
+    const mmcif = try zbcif.zafq.writeMmcif(allocator, decoded);
+    const output_path = if (std.mem.endsWith(u8, args[3], ".gz"))
+        args[3][0 .. args[3].len - 3]
+    else
+        args[3];
+    if (!std.mem.endsWith(u8, output_path, ".cif") and
+        !std.mem.endsWith(u8, output_path, ".mmcif"))
+    {
+        try stderr.writeAll("decoded output must end in .cif, .mmcif, or one of those followed by .gz\n");
+        return error.InvalidArguments;
+    }
+    const output = if (std.mem.endsWith(u8, args[3], ".gz"))
+        try zbcif.compression.gzipAlloc(allocator, mmcif)
+    else
+        mmcif;
+    try writeOutput(init, args[3], output);
+}
+
+fn runZafqInspect(
+    init: std.process.Init,
+    allocator: std.mem.Allocator,
+    args: []const []const u8,
+    stderr: *Io.Writer,
+) !void {
+    if (args.len != 3) {
+        try stderr.writeAll("zafq-inspect requires input.zafq\n");
+        return error.InvalidArguments;
+    }
+    const input = try readInput(init, allocator, args[2]);
+    var decoded = try zbcif.zafq.decode(allocator, input);
+    defer decoded.deinit();
+    const step_text = try decoded.manifest.step.formatAlloc(allocator);
+    var digest_hex: [64]u8 = undefined;
+    encodeHexLower(&digest_hex, &decoded.manifest.source_coordinate_sha256);
+
+    var stdout_buffer: [4096]u8 = undefined;
+    var stdout_file_writer: Io.File.Writer = .init(.stdout(), init.io, &stdout_buffer);
+    const stdout = &stdout_file_writer.interface;
+    defer stdout.flush() catch {};
+    try stdout.print(
+        "format: ZAF-Q v1\noverall_semantics: lossy\ncoordinate_fidelity: bounded\ncoordinate_codec: cartesian_grid_v1\ncoordinate_step_angstrom: {s}\ntheoretical_max_axis_error_angstrom: {d:.6}\ntheoretical_max_atom_displacement_angstrom: {d:.6}\nobserved_rmsd_angstrom: {d:.6}\nobserved_max_axis_error_angstrom: {d:.6}\nobserved_max_atom_displacement_angstrom: {d:.6}\nsource_coordinate_sha256: {s}\nshape: {s}\nwire_preset: {s}\nbase_preset: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\nchanged_components: {d}\nchanged_atoms: {d}\nomission_manifest: 0x{x}\n",
+        .{
+            step_text,
+            decoded.manifest.theoreticalMaxAxisErrorAngstrom(),
+            decoded.manifest.theoreticalMaxAtomDisplacementAngstrom(),
+            decoded.manifest.rmsdAngstrom(),
+            decoded.manifest.maxAxisErrorAngstrom(),
+            decoded.manifest.maxAtomDisplacementAngstrom(),
+            digest_hex,
+            @tagName(decoded.inner.shape),
+            @tagName(decoded.inner.wire_preset),
+            @tagName(decoded.inner.base_preset),
+            decoded.inner.chains.len,
+            decoded.inner.residueCount(),
+            decoded.inner.atomCount(),
+            decoded.manifest.changed_component_count,
+            decoded.manifest.changed_atom_count,
+            decoded.inner.omissions,
+        },
+    );
+    try printFeaturePolicy(stdout, decoded.inner.omissions);
+}
+
 fn rejectExternallyCompressedCollection(path: []const u8) !void {
     if (std.mem.endsWith(u8, path, ".zst") or std.mem.endsWith(u8, path, ".gz"))
         return error.ExternallyCompressedCollectionNotSeekable;
@@ -522,6 +698,15 @@ fn printFeaturePolicy(writer: *Io.Writer, omissions: u16) !void {
     try writer.writeByte('\n');
 }
 
+fn encodeHexLower(output: []u8, input: []const u8) void {
+    std.debug.assert(output.len == input.len * 2);
+    const alphabet = "0123456789abcdef";
+    for (input, 0..) |byte, index| {
+        output[index * 2] = alphabet[byte >> 4];
+        output[index * 2 + 1] = alphabet[byte & 0x0f];
+    }
+}
+
 fn parseInput(allocator: std.mem.Allocator, path: []const u8, bytes: []const u8) !zbcif.Document {
     const uncompressed_path = if (std.mem.endsWith(u8, path, ".gz"))
         path[0 .. path.len - 3]
@@ -544,6 +729,9 @@ fn usage(writer: *Io.Writer) !void {
         \\  zbcif zaf-encode --preset <archive|arena|minimal> [--shape <auto|general|monomer|homodimer|heterodimer>] [--keep group] [--drop group] <input> <output.zaf>
         \\  zbcif zaf-decode <input.zaf[.zst]> <output.cif[.gz]>
         \\  zbcif zaf-inspect <input.zaf[.zst]>
+        \\  zbcif zafq-encode --preset <archive|arena|minimal> --coordinate-step <angstrom> --accept-coordinate-loss <input> <output.zafq>
+        \\  zbcif zafq-decode <input.zafq[.zst]> <output.cif[.gz]>
+        \\  zbcif zafq-inspect <input.zafq[.zst]>
         \\  zbcif zaf-collect pack [--templates auto|none] [--input-list FILE] <output.zafc> <input.zaf...>
         \\  zbcif zaf-collect list [--long] <collection.zafc>
         \\  zbcif zaf-collect extract <collection.zafc> <record-id> <output.zaf>

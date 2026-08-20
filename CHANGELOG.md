@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Experimental bounded-coordinate sibling format `ZAF-Q` (`ZAQ\x01`,
+  `.zafq`) for AF2 standard-AA compact monomers, homodimers, and heterodimers.
+  Cartesian components are rounded with checked integer arithmetic to an
+  explicit decimal grid; the existing ZAF shape, predictor, pLDDT, and metadata
+  policy machinery then encodes the grid indices without further error.
+- Mandatory coordinate-loss manifest with the exact grid and rounding rule,
+  source scale and SHA-256 coordinate digest, changed component/atom counts,
+  exact integer error statistics, theoretical-bound validation, CRC, and a
+  decoded `_zaf_coordinate_loss` audit category.
+- Explicit `zafq-encode`, `zafq-decode`, and `zafq-inspect` commands. Encoding
+  requires both a coordinate step and `--accept-coordinate-loss`; exact `.zaf`
+  commands and wire bytes are unchanged.
+- Reproducible rate-distortion harness covering exact and quantized size,
+  zstd-19 size, time/RSS, independent atom identity and coordinate comparison,
+  RMSD, maximum errors, interface displacement, and contact preservation.
+
+### Security
+
+- ZAF-Q rejects general/noncompact profiles, noncanonical grids and varints,
+  unknown loss semantics, contradictory counts, bound violations, malformed
+  embedded cores, existing unchainable loss history, and trailing/corrupt data.
+
+### Performance
+
+- On independently verified deterministic samples of 100 homodimers and 100
+  heterodimers, a 0.02-angstrom step reduced native minimal files by 27.50% and
+  25.82%, and per-record zstd-19 bytes by 34.77% and 30.83%, respectively.
+  Atom RMSD was about 0.01 angstrom and every component/atom stayed within the
+  exact 0.01/0.017321-angstrom theoretical bounds.
+- A 0.05-angstrom step reduced native bytes by 37.90%/41.60% and zstd-19 bytes
+  by 46.43%/43.90% for homo/heterodimers at about 0.025-angstrom atom RMSD.
+
 ## [0.3.0-alpha.2] - 2026-08-20
 
 ### Added

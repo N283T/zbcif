@@ -282,6 +282,9 @@ pub fn encodeWithOptions(
 ) ![]u8 {
     if (options.base_preset == .custom or options.omissions & ~known_omissions != 0)
         return error.InvalidEncodeOptions;
+    if (containsCoordinateLossAudit(document) and
+        options.omissions & omission_unknown_metadata != 0)
+        return error.LossHistoryWouldBeDropped;
     try mmcif_writer.validate(document);
     const eligibility = try profile.analyze(allocator, document);
     if (!eligibility.eligibleForArchive()) return error.IneligibleAf2Profile;
@@ -415,6 +418,13 @@ pub fn encodeWithOptions(
     const checksum = std.hash.crc.Crc32.hash(output.items);
     try appendU32Le(allocator, &output, checksum);
     return output.toOwnedSlice(allocator);
+}
+
+fn containsCoordinateLossAudit(document: model.Document) bool {
+    for (document.blocks) |block| for (block.categories) |category| {
+        if (std.ascii.eqlIgnoreCase(category.name, "zaf_coordinate_loss")) return true;
+    };
+    return false;
 }
 
 fn appendResidueCodes(
