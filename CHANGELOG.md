@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.0-alpha.1] - 2026-08-21
+
 ### Added
 
 - Experimental bounded-coordinate sibling format `ZAF-Q` (`ZAQ\x01`,
