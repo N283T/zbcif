@@ -151,7 +151,17 @@
         "interface_max_distance_error_angstrom",
         "minimum_contact_precision",
         "minimum_contact_recall",
-        "minimum_contact_jaccard"
+        "minimum_contact_jaccard",
+        "source_residue_contacts",
+        "decoded_residue_contacts",
+        "preserved_residue_contacts",
+        "micro_contact_precision",
+        "micro_contact_recall",
+        "micro_contact_jaccard",
+        "p01_contact_jaccard",
+        "p05_contact_jaccard",
+        "median_contact_jaccard",
+        "records_without_source_contacts"
       ],
       "properties": {
         "coordinate_exact_records": { "type": "integer", "minimum": 0 },
@@ -162,7 +172,17 @@
         "interface_max_distance_error_angstrom": { "type": ["number", "null"], "minimum": 0 },
         "minimum_contact_precision": { "type": "number", "minimum": 0, "maximum": 1 },
         "minimum_contact_recall": { "type": "number", "minimum": 0, "maximum": 1 },
-        "minimum_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 }
+        "minimum_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "source_residue_contacts": { "type": "integer", "minimum": 0 },
+        "decoded_residue_contacts": { "type": "integer", "minimum": 0 },
+        "preserved_residue_contacts": { "type": "integer", "minimum": 0 },
+        "micro_contact_precision": { "type": "number", "minimum": 0, "maximum": 1 },
+        "micro_contact_recall": { "type": "number", "minimum": 0, "maximum": 1 },
+        "micro_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p01_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p05_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "median_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "records_without_source_contacts": { "type": "integer", "minimum": 0 }
       }
     },
     "aggregate": {

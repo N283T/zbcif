@@ -119,6 +119,14 @@ identity mismatch, decoder failure, or error-bound violation is `failed`.
 Eligibility is `success / attempted`; none of these states may be removed from
 the denominator.
 
+Interface-contact reporting includes both the worst per-record value and
+micro-aggregated precision, recall, and Jaccard over all residue-contact pairs.
+The minimum alone is deliberately not used to choose a step: a model with one
+or two source contacts can fall to zero after changing a single cutoff-boundary
+pair even while the corpus-wide contact set is almost unchanged.  The summary
+also records the 1st, 5th, and 50th percentiles and the number of structures
+with no source interface contacts.
+
 ## Fair reporting
 
 1. Use the identical ordered source sample and publish its hashes.

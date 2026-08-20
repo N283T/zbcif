@@ -465,6 +465,15 @@ def aggregate_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
             sum_sq = sum(item["distortion"]["sum_squared_distance_angstrom2"] for item in successes)
             interface_atoms = sum(item["distortion"]["interface"]["source_interface_atom_count"] for item in successes)
             interface_sum_sq = sum(item["distortion"]["interface"]["sum_squared_distance_angstrom2"] for item in successes)
+            source_contacts = sum(item["distortion"]["interface"]["source_residue_contacts"] for item in successes)
+            decoded_contacts = sum(item["distortion"]["interface"]["decoded_residue_contacts"] for item in successes)
+            preserved_contacts = sum(item["distortion"]["interface"]["preserved_residue_contacts"] for item in successes)
+            contact_union = source_contacts + decoded_contacts - preserved_contacts
+            contact_jaccards = sorted(item["distortion"]["interface"]["contact_jaccard"] for item in successes)
+
+            def nearest_rank(fraction: float) -> float:
+                return contact_jaccards[round((len(contact_jaccards) - 1) * fraction)]
+
             entry["distortion"] = {
                 "coordinate_exact_records": sum(item["distortion"]["coordinate_exact"] for item in successes),
                 "atom_weighted_rmsd_angstrom": math.sqrt(sum_sq / atom_count),
@@ -482,6 +491,18 @@ def aggregate_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "minimum_contact_precision": min(item["distortion"]["interface"]["contact_precision"] for item in successes),
                 "minimum_contact_recall": min(item["distortion"]["interface"]["contact_recall"] for item in successes),
                 "minimum_contact_jaccard": min(item["distortion"]["interface"]["contact_jaccard"] for item in successes),
+                "source_residue_contacts": source_contacts,
+                "decoded_residue_contacts": decoded_contacts,
+                "preserved_residue_contacts": preserved_contacts,
+                "micro_contact_precision": preserved_contacts / decoded_contacts if decoded_contacts else (1.0 if not source_contacts else 0.0),
+                "micro_contact_recall": preserved_contacts / source_contacts if source_contacts else 1.0,
+                "micro_contact_jaccard": preserved_contacts / contact_union if contact_union else 1.0,
+                "p01_contact_jaccard": nearest_rank(0.01),
+                "p05_contact_jaccard": nearest_rank(0.05),
+                "median_contact_jaccard": nearest_rank(0.5),
+                "records_without_source_contacts": sum(
+                    item["distortion"]["interface"]["source_residue_contacts"] == 0 for item in successes
+                ),
             }
         output.append(entry)
     return output
