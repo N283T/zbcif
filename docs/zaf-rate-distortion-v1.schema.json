@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/N283T/zbcif/docs/zaf-rate-distortion-v1.schema.json",
+  "title": "ZAF rate-distortion benchmark v1",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/record" },
+    { "$ref": "#/$defs/summary" }
+  ],
+  "$defs": {
+    "manifest": {
+      "type": "object",
+      "required": [
+        "schema",
+        "created_utc",
+        "seed",
+        "sample_size_per_corpus",
+        "coordinate_steps_angstrom",
+        "inputs",
+        "environment",
+        "adapters"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-rate-distortion-v1" },
+        "created_utc": { "type": "string" },
+        "seed": { "type": "integer" },
+        "sample_size_per_corpus": { "type": "integer", "minimum": 1 },
+        "coordinate_steps_angstrom": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" }
+        },
+        "inputs": { "type": "object" },
+        "environment": { "type": "object" },
+        "adapters": { "type": "object" }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "required": ["wall_seconds", "exit_code", "command"],
+      "properties": {
+        "wall_seconds": { "type": "number", "minimum": 0 },
+        "exit_code": { "type": "integer" },
+        "max_rss_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "command": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "interface": {
+      "type": "object",
+      "required": [
+        "cutoff_angstrom",
+        "source_interface_atom_count",
+        "sum_squared_distance_angstrom2",
+        "source_residue_contacts",
+        "decoded_residue_contacts",
+        "preserved_residue_contacts",
+        "contact_precision",
+        "contact_recall",
+        "contact_jaccard"
+      ],
+      "properties": {
+        "cutoff_angstrom": { "type": "number", "exclusiveMinimum": 0 },
+        "source_interface_atom_count": { "type": "integer", "minimum": 0 },
+        "sum_squared_distance_angstrom2": { "type": "number", "minimum": 0 },
+        "rmsd_angstrom": { "type": ["number", "null"], "minimum": 0 },
+        "max_distance_error_angstrom": { "type": ["number", "null"], "minimum": 0 },
+        "source_residue_contacts": { "type": "integer", "minimum": 0 },
+        "decoded_residue_contacts": { "type": "integer", "minimum": 0 },
+        "preserved_residue_contacts": { "type": "integer", "minimum": 0 },
+        "contact_precision": { "type": "number", "minimum": 0, "maximum": 1 },
+        "contact_recall": { "type": "number", "minimum": 0, "maximum": 1 },
+        "contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "distortion": {
+      "type": "object",
+      "required": [
+        "atom_count",
+        "coordinate_exact",
+        "sum_squared_distance_angstrom2",
+        "rmsd_angstrom",
+        "max_axis_error_angstrom",
+        "max_distance_error_angstrom",
+        "interface"
+      ],
+      "properties": {
+        "atom_count": { "type": "integer", "minimum": 1 },
+        "coordinate_exact": { "type": "boolean" },
+        "sum_squared_distance_angstrom2": { "type": "number", "minimum": 0 },
+        "rmsd_angstrom": { "type": "number", "minimum": 0 },
+        "max_axis_error_angstrom": { "type": "number", "minimum": 0 },
+        "max_distance_error_angstrom": { "type": "number", "minimum": 0 },
+        "interface": { "$ref": "#/$defs/interface" }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "adapter",
+        "corpus",
+        "coordinate_step_angstrom",
+        "source_name",
+        "source_sha256",
+        "status"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-rate-distortion-v1" },
+        "adapter": { "type": "string" },
+        "corpus": { "enum": ["homodimer", "heterodimer"] },
+        "coordinate_step_angstrom": { "type": ["string", "null"] },
+        "wire_coordinate_step_angstrom": { "type": "string" },
+        "source_name": { "type": "string" },
+        "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "status": { "enum": ["success", "unsupported", "reject", "failed"] },
+        "reason": { "type": "string" },
+        "sizes": {
+          "type": "object",
+          "required": ["encoded_bytes", "outer_codec", "outer_bytes"],
+          "properties": {
+            "encoded_bytes": { "type": "integer", "minimum": 0 },
+            "outer_codec": { "type": "string" },
+            "outer_bytes": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "timing": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/timing" }
+        },
+        "distortion": { "$ref": "#/$defs/distortion" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "success" } } },
+          "then": {
+            "required": ["sizes", "timing", "distortion"],
+            "properties": {
+              "timing": { "required": ["encode", "decode", "outer"] }
+            }
+          }
+        }
+      ]
+    },
+    "aggregateDistortion": {
+      "type": "object",
+      "required": [
+        "coordinate_exact_records",
+        "atom_weighted_rmsd_angstrom",
+        "max_axis_error_angstrom",
+        "max_distance_error_angstrom",
+        "interface_atom_weighted_rmsd_angstrom",
+        "interface_max_distance_error_angstrom",
+        "minimum_contact_precision",
+        "minimum_contact_recall",
+        "minimum_contact_jaccard",
+        "source_residue_contacts",
+        "decoded_residue_contacts",
+        "preserved_residue_contacts",
+        "micro_contact_precision",
+        "micro_contact_recall",
+        "micro_contact_jaccard",
+        "p01_contact_jaccard",
+        "p05_contact_jaccard",
+        "median_contact_jaccard",
+        "records_without_source_contacts"
+      ],
+      "properties": {
+        "coordinate_exact_records": { "type": "integer", "minimum": 0 },
+        "atom_weighted_rmsd_angstrom": { "type": "number", "minimum": 0 },
+        "max_axis_error_angstrom": { "type": "number", "minimum": 0 },
+        "max_distance_error_angstrom": { "type": "number", "minimum": 0 },
+        "interface_atom_weighted_rmsd_angstrom": { "type": ["number", "null"], "minimum": 0 },
+        "interface_max_distance_error_angstrom": { "type": ["number", "null"], "minimum": 0 },
+        "minimum_contact_precision": { "type": "number", "minimum": 0, "maximum": 1 },
+        "minimum_contact_recall": { "type": "number", "minimum": 0, "maximum": 1 },
+        "minimum_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "source_residue_contacts": { "type": "integer", "minimum": 0 },
+        "decoded_residue_contacts": { "type": "integer", "minimum": 0 },
+        "preserved_residue_contacts": { "type": "integer", "minimum": 0 },
+        "micro_contact_precision": { "type": "number", "minimum": 0, "maximum": 1 },
+        "micro_contact_recall": { "type": "number", "minimum": 0, "maximum": 1 },
+        "micro_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p01_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p05_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "median_contact_jaccard": { "type": "number", "minimum": 0, "maximum": 1 },
+        "records_without_source_contacts": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "aggregate": {
+      "type": "object",
+      "required": [
+        "adapter",
+        "corpus",
+        "coordinate_step_angstrom",
+        "records",
+        "statuses",
+        "eligible",
+        "encoded_bytes",
+        "outer_bytes",
+        "encode_wall_seconds",
+        "decode_wall_seconds",
+        "peak_rss_bytes"
+      ],
+      "properties": {
+        "adapter": { "type": "string" },
+        "corpus": { "enum": ["homodimer", "heterodimer"] },
+        "coordinate_step_angstrom": { "type": ["string", "null"] },
+        "records": { "type": "integer", "minimum": 0 },
+        "statuses": {
+          "type": "object",
+          "propertyNames": { "enum": ["success", "unsupported", "reject", "failed"] },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "eligible": { "type": "integer", "minimum": 0 },
+        "encoded_bytes": { "type": "integer", "minimum": 0 },
+        "outer_bytes": { "type": "integer", "minimum": 0 },
+        "encode_wall_seconds": { "type": "number", "minimum": 0 },
+        "decode_wall_seconds": { "type": "number", "minimum": 0 },
+        "peak_rss_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "distortion": { "$ref": "#/$defs/aggregateDistortion" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["manifest", "aggregates", "records_file"],
+      "properties": {
+        "manifest": { "$ref": "#/$defs/manifest" },
+        "aggregates": { "type": "array", "items": { "$ref": "#/$defs/aggregate" } },
+        "records_file": { "type": "string" }
+      }
+    }
+  }
+}
