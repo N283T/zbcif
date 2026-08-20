@@ -53,17 +53,19 @@ fn run(init: std.process.Init) !void {
         var document = try parseInput(allocator, args[2], input);
         defer document.deinit();
         const report = try zbcif.zaf_profile.analyze(allocator, document);
+        const chain_shape = zbcif.zaf_profile.preferredChainShape(document, report);
 
         var stdout_buffer: [4096]u8 = undefined;
         var stdout_file_writer: Io.File.Writer = .init(.stdout(), init.io, &stdout_buffer);
         const stdout = &stdout_file_writer.interface;
         defer stdout.flush() catch {};
         try stdout.print(
-            "eligible: {s}\narchive_eligible: {s}\nstandalone_size_eligible: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nscaled_coordinate_range: {d}..{d}\ncoordinate_varint_raw_bytes: {d}\ncoordinate_varint_axis_delta_bytes: {d}\ncoordinate_varint_axis_delta2_bytes: {d}\ncoordinate_varint_residue_delta_bytes: {d}\n",
+            "eligible: {s}\narchive_eligible: {s}\nstandalone_size_eligible: {s}\ncompact_shape_candidate: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nscaled_coordinate_range: {d}..{d}\ncoordinate_varint_raw_bytes: {d}\ncoordinate_varint_axis_delta_bytes: {d}\ncoordinate_varint_axis_delta2_bytes: {d}\ncoordinate_varint_residue_delta_bytes: {d}\n",
             .{
                 if (report.eligible()) "yes" else "no",
                 if (report.eligibleForArchive()) "yes" else "no",
                 if (zbcif.zaf.fitsStandaloneLimits(report)) "yes" else "no",
+                @tagName(chain_shape),
                 report.chains,
                 report.residues,
                 report.atoms,
@@ -115,9 +117,23 @@ fn run(init: std.process.Init) !void {
         }
         var keep_mask: u16 = 0;
         var drop_mask: u16 = 0;
+        var shape_mode: zbcif.zaf.ShapeMode = .auto;
+        var saw_shape = false;
         var argument: usize = 4;
         while (argument + 2 < args.len) : (argument += 2) {
             if (argument + 1 >= args.len - 2) break;
+            if (std.mem.eql(u8, args[argument], "--shape")) {
+                if (saw_shape) {
+                    try stderr.writeAll("--shape may be specified only once\n");
+                    return error.InvalidArguments;
+                }
+                shape_mode = std.meta.stringToEnum(zbcif.zaf.ShapeMode, args[argument + 1]) orelse {
+                    try stderr.writeAll("shape must be auto, general, monomer, homodimer, or heterodimer\n");
+                    return error.InvalidArguments;
+                };
+                saw_shape = true;
+                continue;
+            }
             const mask = featureListMask(args[argument + 1]) orelse {
                 try stderr.writeAll("unknown keep/drop group\n");
                 return error.InvalidArguments;
@@ -138,6 +154,7 @@ fn run(init: std.process.Init) !void {
         var options = zbcif.zaf.EncodeOptions.defaults(base_preset);
         options.omissions &= ~keep_mask;
         options.omissions |= drop_mask;
+        options.shape_mode = shape_mode;
         const input_path = args[args.len - 2];
         const output_path = args[args.len - 1];
         if (!std.mem.endsWith(u8, output_path, ".zaf")) {
@@ -182,8 +199,10 @@ fn run(init: std.process.Init) !void {
         const stdout = &stdout_file_writer.interface;
         defer stdout.flush() catch {};
         try stdout.print(
-            "format: ZAF v1\nprofile: af2-standard-aa\nwire_preset: {s}\nbase_preset: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nplddt_scale: {d}\nomission_manifest: 0x{x}\nmetadata_bytes: {d}\n",
+            "format: ZAF v1\nprofile: af2-standard-aa\nshape: {s}\ncoordinate_predictor: {s}\nwire_preset: {s}\nbase_preset: {s}\nchains: {d}\nresidues: {d}\natoms: {d}\ncoordinate_scale: {d}\nplddt_scale: {d}\nomission_manifest: 0x{x}\nmetadata_bytes: {d}\n",
             .{
+                @tagName(decoded.shape),
+                @tagName(decoded.coordinate_predictor),
                 @tagName(decoded.wire_preset),
                 @tagName(decoded.base_preset),
                 decoded.chains.len,
@@ -522,7 +541,7 @@ fn usage(writer: *Io.Writer) !void {
         \\  zbcif inspect <input.{cif,bcif}[.gz|.zst]>
         \\  zbcif zaf-analyze <input.cif[.gz|.zst]>
         \\  zbcif zaf-coordinate-stream <raw|axis_delta|axis_delta2> <input.cif[.zst]> <output.bin>
-        \\  zbcif zaf-encode --preset <archive|arena|minimal> [--keep group] [--drop group] <input> <output.zaf>
+        \\  zbcif zaf-encode --preset <archive|arena|minimal> [--shape <auto|general|monomer|homodimer|heterodimer>] [--keep group] [--drop group] <input> <output.zaf>
         \\  zbcif zaf-decode <input.zaf[.zst]> <output.cif[.gz]>
         \\  zbcif zaf-inspect <input.zaf[.zst]>
         \\  zbcif zaf-collect pack [--templates auto|none] [--input-list FILE] <output.zafc> <input.zaf...>

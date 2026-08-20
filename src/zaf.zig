@@ -11,6 +11,7 @@ const mmcif_writer = @import("mmcif_writer.zig");
 pub const magic = [_]u8{ 'Z', 'A', 'F', 1 };
 pub const profile_af2_standard_aa: u8 = 1;
 pub const predictor_axis_delta: u8 = 1;
+pub const predictor_paired_rigid_delta: u8 = 2;
 pub const max_chain_count: usize = 4096;
 pub const max_residue_count: usize = 1_000_000;
 pub const max_atom_count: usize = 20_000_000;
@@ -31,6 +32,21 @@ pub const Preset = enum(u8) {
     arena = 1,
     minimal = 2,
     custom = 3,
+};
+
+pub const Shape = profile.ChainShape;
+
+pub const ShapeMode = enum {
+    auto,
+    general,
+    monomer,
+    homodimer,
+    heterodimer,
+};
+
+pub const CoordinatePredictor = enum(u8) {
+    axis_delta = predictor_axis_delta,
+    paired_rigid_delta = predictor_paired_rigid_delta,
 };
 
 pub const Omission = enum(u4) {
@@ -56,6 +72,7 @@ pub const minimal_omissions: u16 = 0x1ff;
 pub const EncodeOptions = struct {
     base_preset: Preset,
     omissions: u16,
+    shape_mode: ShapeMode = .auto,
 
     pub fn defaults(preset: Preset) EncodeOptions {
         return .{ .base_preset = preset, .omissions = defaultOmissions(preset) };
@@ -81,6 +98,8 @@ pub const Model = struct {
     coordinate_places: u8,
     plddt_places: u8,
     omissions: u16,
+    shape: Shape,
+    coordinate_predictor: CoordinatePredictor,
     chains: []const Chain,
     coordinates: []const [3]i64,
     atom_site_index: usize = 0,
@@ -111,6 +130,8 @@ pub const StandaloneLayout = struct {
     base_preset: Preset,
     wire_omissions: u16,
     omissions: u16,
+    shape: Shape,
+    coordinate_predictor: CoordinatePredictor,
     block_name: []const u8,
     core_prefix: []const u8,
     atom_site_index: usize,
@@ -142,6 +163,56 @@ pub fn defaultOmissions(preset: Preset) u16 {
         .minimal => minimal_omissions,
         .custom => known_omissions,
     };
+}
+
+pub fn profileByte(shape: Shape) u8 {
+    return profile_af2_standard_aa | (@as(u8, @intFromEnum(shape)) << 6);
+}
+
+pub fn shapeFromProfileByte(value: u8) !Shape {
+    if (value & 0x3f != profile_af2_standard_aa) return error.UnsupportedZafProfile;
+    return @enumFromInt(value >> 6);
+}
+
+fn selectShape(
+    document: model.Document,
+    report: profile.Report,
+    chains: []const ChainBuilder,
+    mode: ShapeMode,
+) !Shape {
+    const body_shape: Shape = blk: {
+        if (chains.len == 1 and std.mem.eql(u8, chains[0].id, "A") and
+            std.mem.eql(u8, chains[0].entity_id, "1")) break :blk .monomer;
+        if (chains.len == 2 and std.mem.eql(u8, chains[0].id, "A") and
+            std.mem.eql(u8, chains[1].id, "B"))
+        {
+            if (std.mem.eql(u8, chains[0].entity_id, "1") and
+                std.mem.eql(u8, chains[1].entity_id, "1") and
+                sameResidueSequence(chains[0], chains[1])) break :blk .homodimer;
+            if ((std.mem.eql(u8, chains[0].entity_id, "1") and
+                std.mem.eql(u8, chains[1].entity_id, "2")) or
+                (std.mem.eql(u8, chains[0].entity_id, "2") and
+                    std.mem.eql(u8, chains[1].entity_id, "1"))) break :blk .heterodimer;
+        }
+        break :blk .general;
+    };
+    const analyzed_shape: Shape = @enumFromInt(@intFromEnum(profile.preferredChainShape(document, report)));
+    const inferred: Shape = if (body_shape == analyzed_shape) body_shape else .general;
+    return switch (mode) {
+        .auto => inferred,
+        .general => .general,
+        .monomer => if (inferred == .monomer) .monomer else error.ShapePredicateMismatch,
+        .homodimer => if (inferred == .homodimer) .homodimer else error.ShapePredicateMismatch,
+        .heterodimer => if (inferred == .heterodimer) .heterodimer else error.ShapePredicateMismatch,
+    };
+}
+
+fn sameResidueSequence(a: ChainBuilder, b: ChainBuilder) bool {
+    if (a.residues.items.len != b.residues.items.len) return false;
+    for (a.residues.items, b.residues.items) |left, right| {
+        if (!std.mem.eql(u8, left.comp, right.comp)) return false;
+    }
+    return true;
 }
 
 fn encodeMetadata(
@@ -260,38 +331,79 @@ pub fn encodeWithOptions(
         last_seq = seq_id;
     }
 
+    const shape = try selectShape(document, eligibility, chains.items, options.shape_mode);
+
     var coordinate_stream = try coordinates.encode(allocator, document, .axis_delta);
     defer coordinate_stream.deinit();
+    var coordinate_predictor: CoordinatePredictor = .axis_delta;
+    var rigid_stream: ?coordinates.RigidEncoded = null;
+    defer if (rigid_stream) |*stream| stream.deinit();
+    if (shape == .homodimer) {
+        const pair_count = coordinate_stream.atom_count / 2;
+        if (pair_count != 0 and pair_count * 2 == coordinate_stream.atom_count) {
+            const scaled = try coordinates.decode(
+                allocator,
+                coordinate_stream.bytes,
+                coordinate_stream.atom_count,
+                .axis_delta,
+            );
+            defer allocator.free(scaled);
+            rigid_stream = coordinates.encodeRigidPairs(
+                allocator,
+                scaled[0..pair_count],
+                scaled[pair_count..],
+            ) catch null;
+            if (rigid_stream) |stream| {
+                if (stream.bytes.len < coordinate_stream.bytes.len)
+                    coordinate_predictor = .paired_rigid_delta;
+            }
+        }
+    }
+    const coordinate_bytes = if (coordinate_predictor == .paired_rigid_delta)
+        rigid_stream.?.bytes
+    else
+        coordinate_stream.bytes;
 
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(allocator);
     try output.appendSlice(allocator, &magic);
-    try output.append(allocator, profile_af2_standard_aa);
+    try output.append(allocator, profileByte(shape));
     try output.append(allocator, @intFromEnum(wire_preset));
-    try output.append(allocator, predictor_axis_delta);
+    try output.append(allocator, @intFromEnum(coordinate_predictor));
     try output.append(allocator, eligibility.coordinate_decimal_places);
     try output.append(allocator, plddt_places);
     try appendU16Le(allocator, &output, options.omissions);
     try appendString(allocator, &output, block.name);
-    try appendVaruint(allocator, &output, chains.items.len);
-    for (chains.items) |chain| {
-        try appendString(allocator, &output, chain.id);
-        try appendString(allocator, &output, chain.entity_id);
-        try appendVaruint(allocator, &output, chain.residues.items.len);
-        for (chain.residues.items) |residue| {
-            try output.append(allocator, profile.residueCode(residue.comp) orelse return error.InvalidResidue);
-        }
-        for (chain.residues.items) |residue| {
-            const parsed = profile.parsePlainDecimal(residue.plddt).?;
-            const multiplier = profile.pow10(plddt_places - parsed.places) orelse return error.InvalidConfidence;
-            const scaled = std.math.mul(i64, parsed.coefficient, @intCast(multiplier)) catch
-                return error.InvalidConfidence;
-            if (scaled < 0) return error.InvalidConfidence;
-            try appendVaruint(allocator, &output, @as(u64, @intCast(scaled)));
-        }
+    switch (shape) {
+        .general => {
+            try appendVaruint(allocator, &output, chains.items.len);
+            for (chains.items) |chain| {
+                try appendString(allocator, &output, chain.id);
+                try appendString(allocator, &output, chain.entity_id);
+                try appendResidueCodes(allocator, &output, chain);
+                try appendConfidence(allocator, &output, chain, plddt_places);
+            }
+        },
+        .monomer => {
+            try appendResidueCodes(allocator, &output, chains.items[0]);
+            try appendConfidence(allocator, &output, chains.items[0], plddt_places);
+        },
+        .homodimer => {
+            try appendResidueCodes(allocator, &output, chains.items[0]);
+            try appendConfidence(allocator, &output, chains.items[0], plddt_places);
+            try appendConfidence(allocator, &output, chains.items[1], plddt_places);
+        },
+        .heterodimer => {
+            const reversed = std.mem.eql(u8, chains.items[0].entity_id, "2");
+            try output.append(allocator, @intFromBool(reversed));
+            for (chains.items) |chain| {
+                try appendResidueCodes(allocator, &output, chain);
+                try appendConfidence(allocator, &output, chain, plddt_places);
+            }
+        },
     }
-    try appendVaruint(allocator, &output, coordinate_stream.bytes.len);
-    try output.appendSlice(allocator, coordinate_stream.bytes);
+    try appendVaruint(allocator, &output, coordinate_bytes.len);
+    try output.appendSlice(allocator, coordinate_bytes);
     if (wire_preset != .minimal) {
         if (wire_preset == .custom) try output.append(allocator, @intFromEnum(options.base_preset));
         const metadata = try encodeMetadata(allocator, document, options.omissions);
@@ -305,6 +417,33 @@ pub fn encodeWithOptions(
     return output.toOwnedSlice(allocator);
 }
 
+fn appendResidueCodes(
+    allocator: std.mem.Allocator,
+    output: *std.ArrayList(u8),
+    chain: ChainBuilder,
+) !void {
+    try appendVaruint(allocator, output, chain.residues.items.len);
+    for (chain.residues.items) |residue| {
+        try output.append(allocator, profile.residueCode(residue.comp) orelse return error.InvalidResidue);
+    }
+}
+
+fn appendConfidence(
+    allocator: std.mem.Allocator,
+    output: *std.ArrayList(u8),
+    chain: ChainBuilder,
+    places: u8,
+) !void {
+    for (chain.residues.items) |residue| {
+        const parsed = profile.parsePlainDecimal(residue.plddt).?;
+        const multiplier = profile.pow10(places - parsed.places) orelse return error.InvalidConfidence;
+        const scaled = std.math.mul(i64, parsed.coefficient, @intCast(multiplier)) catch
+            return error.InvalidConfidence;
+        if (scaled < 0) return error.InvalidConfidence;
+        try appendVaruint(allocator, output, @as(u64, @intCast(scaled)));
+    }
+}
+
 pub fn fitsStandaloneLimits(report: profile.Report) bool {
     return report.chains <= max_chain_count and
         report.residues <= max_residue_count and
@@ -315,6 +454,8 @@ pub const CorePrefixLayout = struct {
     wire_preset: Preset,
     wire_omissions: u16,
     omissions: u16,
+    shape: Shape,
+    coordinate_predictor: CoordinatePredictor,
     block_name: []const u8,
     end: usize,
 };
@@ -351,6 +492,8 @@ pub fn scanLayout(input: []const u8) !StandaloneLayout {
         .base_preset = base_preset,
         .wire_omissions = core.wire_omissions,
         .omissions = core.omissions,
+        .shape = core.shape,
+        .coordinate_predictor = core.coordinate_predictor,
         .block_name = core.block_name,
         .core_prefix = input[0..core.end],
         .atom_site_index = atom_site_index,
@@ -416,10 +559,11 @@ pub fn scanCorePrefixForCollection(input: []const u8) !CorePrefixLayout {
     if (input.len < magic.len + 7) return error.TruncatedZaf;
     if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafMagic;
     var cursor = Cursor{ .bytes = input[magic.len..] };
-    if (try cursor.byte() != profile_af2_standard_aa) return error.UnsupportedZafProfile;
+    const shape = try shapeFromProfileByte(try cursor.byte());
     const wire_preset = std.enums.fromInt(Preset, try cursor.byte()) orelse
         return error.UnsupportedZafPreset;
-    if (try cursor.byte() != predictor_axis_delta) return error.UnsupportedCoordinatePredictor;
+    const coordinate_predictor = std.enums.fromInt(CoordinatePredictor, try cursor.byte()) orelse
+        return error.UnsupportedCoordinatePredictor;
     const coordinate_places = try cursor.byte();
     const plddt_places = try cursor.byte();
     _ = profile.pow10(coordinate_places) orelse return error.InvalidCoordinateScale;
@@ -444,49 +588,63 @@ pub fn scanCorePrefixForCollection(input: []const u8) !CorePrefixLayout {
     if (!std.unicode.utf8ValidateSlice(block_name) or !safeUnquoted(block_name))
         return error.InvalidBlockName;
 
-    const chain_count = try cursor.count();
-    if (chain_count == 0 or chain_count > max_chain_count or
-        chain_count > cursor.bytes.len - cursor.offset) return error.InvalidChainCount;
     var atom_count: usize = 0;
     var residue_total: usize = 0;
-    var previous_chain_ids: [max_chain_count][]const u8 = undefined;
-    var previous_entity_ids: [max_chain_count][]const u8 = undefined;
-    var previous_residue_codes: [max_chain_count][]const u8 = undefined;
-    var chain_index: usize = 0;
-    while (chain_index < chain_count) : (chain_index += 1) {
-        const chain_id = try cursor.stringBorrowed();
-        const entity_id = try cursor.stringBorrowed();
-        if (!std.unicode.utf8ValidateSlice(chain_id) or !safeUnquoted(chain_id) or
-            !std.unicode.utf8ValidateSlice(entity_id) or !safeUnquoted(entity_id))
-            return error.InvalidChainIdentifier;
-        for (previous_chain_ids[0..chain_index]) |previous| {
-            if (std.mem.eql(u8, chain_id, previous)) return error.DuplicateChainIdentifier;
-        }
-        previous_chain_ids[chain_index] = chain_id;
-        previous_entity_ids[chain_index] = entity_id;
+    var paired_atom_count: usize = 0;
+    switch (shape) {
+        .general => {
+            const chain_count = try cursor.count();
+            if (chain_count == 0 or chain_count > max_chain_count or
+                chain_count > cursor.bytes.len - cursor.offset) return error.InvalidChainCount;
+            var previous_chain_ids: [max_chain_count][]const u8 = undefined;
+            var previous_entity_ids: [max_chain_count][]const u8 = undefined;
+            var previous_residue_codes: [max_chain_count][]const u8 = undefined;
+            var chain_index: usize = 0;
+            while (chain_index < chain_count) : (chain_index += 1) {
+                const chain_id = try cursor.stringBorrowed();
+                const entity_id = try cursor.stringBorrowed();
+                if (!std.unicode.utf8ValidateSlice(chain_id) or !safeUnquoted(chain_id) or
+                    !std.unicode.utf8ValidateSlice(entity_id) or !safeUnquoted(entity_id))
+                    return error.InvalidChainIdentifier;
+                for (previous_chain_ids[0..chain_index]) |previous| {
+                    if (std.mem.eql(u8, chain_id, previous)) return error.DuplicateChainIdentifier;
+                }
+                previous_chain_ids[chain_index] = chain_id;
+                previous_entity_ids[chain_index] = entity_id;
 
-        const residue_count = try cursor.count();
-        residue_total = std.math.add(usize, residue_total, residue_count) catch
-            return error.ZafSizeOverflow;
-        if (residue_count == 0 or residue_total > max_residue_count or
-            residue_count > cursor.bytes.len - cursor.offset) return error.InvalidResidueCount;
-        const residue_codes = try cursor.slice(residue_count);
-        for (previous_entity_ids[0..chain_index], previous_residue_codes[0..chain_index]) |previous_entity, previous_codes| {
-            if (std.mem.eql(u8, entity_id, previous_entity) and
-                !std.mem.eql(u8, residue_codes, previous_codes))
-                return error.EntitySequenceMismatch;
-        }
-        previous_residue_codes[chain_index] = residue_codes;
-        for (residue_codes) |code| {
-            const comp = profile.residueName(code) orelse return error.InvalidResidueCode;
-            atom_count = std.math.add(usize, atom_count, profile.atomTopology(comp).?.len) catch
+                const scanned = try scanResidueCodes(&cursor, &residue_total, &atom_count);
+                for (previous_entity_ids[0..chain_index], previous_residue_codes[0..chain_index]) |previous_entity, previous_codes| {
+                    if (std.mem.eql(u8, entity_id, previous_entity) and
+                        !std.mem.eql(u8, scanned.codes, previous_codes))
+                        return error.EntitySequenceMismatch;
+                }
+                previous_residue_codes[chain_index] = scanned.codes;
+                try scanConfidence(&cursor, scanned.codes.len, maximum_confidence);
+            }
+        },
+        .monomer => {
+            const scanned = try scanResidueCodes(&cursor, &residue_total, &atom_count);
+            try scanConfidence(&cursor, scanned.codes.len, maximum_confidence);
+        },
+        .homodimer => {
+            const scanned = try scanResidueCodes(&cursor, &residue_total, &atom_count);
+            paired_atom_count = scanned.atoms;
+            residue_total = std.math.add(usize, residue_total, scanned.codes.len) catch
                 return error.ZafSizeOverflow;
-            if (atom_count > max_atom_count) return error.InvalidAtomCount;
-        }
-        var residue_index: usize = 0;
-        while (residue_index < residue_count) : (residue_index += 1) {
-            if (try cursor.varuint() > maximum_confidence) return error.InvalidConfidence;
-        }
+            atom_count = std.math.add(usize, atom_count, scanned.atoms) catch
+                return error.ZafSizeOverflow;
+            if (residue_total > max_residue_count or atom_count > max_atom_count)
+                return error.InvalidAtomCount;
+            try scanConfidence(&cursor, scanned.codes.len, maximum_confidence);
+            try scanConfidence(&cursor, scanned.codes.len, maximum_confidence);
+        },
+        .heterodimer => {
+            if (try cursor.byte() > 1) return error.InvalidEntityOrder;
+            inline for (0..2) |_| {
+                const scanned = try scanResidueCodes(&cursor, &residue_total, &atom_count);
+                try scanConfidence(&cursor, scanned.codes.len, maximum_confidence);
+            }
+        },
     }
     const coordinate_length = try cursor.count();
     const minimum_coordinate_length = std.math.mul(usize, atom_count, 3) catch
@@ -494,17 +652,56 @@ pub fn scanCorePrefixForCollection(input: []const u8) !CorePrefixLayout {
     if (coordinate_length < minimum_coordinate_length)
         return error.InvalidCoordinateSectionLength;
     const coordinate_bytes = try cursor.slice(coordinate_length);
-    try validateCoordinateBytes(coordinate_bytes, atom_count);
+    try validateCoordinateBytes(coordinate_bytes, atom_count, coordinate_predictor, paired_atom_count);
     return .{
         .wire_preset = wire_preset,
         .wire_omissions = wire_omissions,
         .omissions = omissions,
+        .shape = shape,
+        .coordinate_predictor = coordinate_predictor,
         .block_name = block_name,
         .end = magic.len + cursor.offset,
     };
 }
 
-fn validateCoordinateBytes(bytes: []const u8, atom_count: usize) !void {
+const ScannedResidues = struct { codes: []const u8, atoms: usize };
+
+fn scanResidueCodes(cursor: *Cursor, residue_total: *usize, atom_total: *usize) !ScannedResidues {
+    const residue_count = try cursor.count();
+    residue_total.* = std.math.add(usize, residue_total.*, residue_count) catch
+        return error.ZafSizeOverflow;
+    if (residue_count == 0 or residue_total.* > max_residue_count or
+        residue_count > cursor.bytes.len - cursor.offset) return error.InvalidResidueCount;
+    const residue_codes = try cursor.slice(residue_count);
+    const before = atom_total.*;
+    for (residue_codes) |code| {
+        const comp = profile.residueName(code) orelse return error.InvalidResidueCode;
+        atom_total.* = std.math.add(usize, atom_total.*, profile.atomTopology(comp).?.len) catch
+            return error.ZafSizeOverflow;
+        if (atom_total.* > max_atom_count) return error.InvalidAtomCount;
+    }
+    return .{ .codes = residue_codes, .atoms = atom_total.* - before };
+}
+
+fn scanConfidence(cursor: *Cursor, residue_count: usize, maximum: u64) !void {
+    var residue_index: usize = 0;
+    while (residue_index < residue_count) : (residue_index += 1) {
+        if (try cursor.varuint() > maximum) return error.InvalidConfidence;
+    }
+}
+
+fn validateCoordinateBytes(
+    bytes: []const u8,
+    atom_count: usize,
+    coordinate_predictor: CoordinatePredictor,
+    paired_atom_count: usize,
+) !void {
+    if (coordinate_predictor == .paired_rigid_delta) {
+        if (paired_atom_count == 0 or atom_count != paired_atom_count * 2)
+            return error.InvalidCoordinatePredictor;
+        _ = try coordinates.validateRigidPairs(bytes, paired_atom_count);
+        return;
+    }
     var offset: usize = 0;
     var previous: [3]i64 = @splat(0);
     var initialized: [3]bool = @splat(false);
@@ -557,9 +754,10 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
     errdefer arena.deinit();
     const allocator = arena.allocator();
     var cursor = Cursor{ .bytes = input[magic.len..payload_end] };
-    if (try cursor.byte() != profile_af2_standard_aa) return error.UnsupportedZafProfile;
+    const shape = try shapeFromProfileByte(try cursor.byte());
     const wire_preset = std.enums.fromInt(Preset, try cursor.byte()) orelse return error.UnsupportedZafPreset;
-    if (try cursor.byte() != predictor_axis_delta) return error.UnsupportedCoordinatePredictor;
+    const coordinate_predictor = std.enums.fromInt(CoordinatePredictor, try cursor.byte()) orelse
+        return error.UnsupportedCoordinatePredictor;
     const coordinate_places = try cursor.byte();
     const plddt_places = try cursor.byte();
     _ = profile.pow10(coordinate_places) orelse return error.InvalidCoordinateScale;
@@ -580,42 +778,95 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
     const block_name = try cursor.string(allocator);
     if (!std.unicode.utf8ValidateSlice(block_name) or !safeUnquoted(block_name))
         return error.InvalidBlockName;
-    const chain_count = try cursor.count();
-    if (chain_count == 0 or chain_count > max_chain_count or
-        chain_count > cursor.bytes.len - cursor.offset)
-        return error.InvalidChainCount;
-    const chains = try allocator.alloc(Chain, chain_count);
     var atom_count: usize = 0;
     var total_residue_count: usize = 0;
-    for (chains) |*chain| {
-        const id = try cursor.string(allocator);
-        const entity_id = try cursor.string(allocator);
-        if (!std.unicode.utf8ValidateSlice(id) or !std.unicode.utf8ValidateSlice(entity_id) or
-            !safeUnquoted(id) or !safeUnquoted(entity_id))
-            return error.InvalidChainIdentifier;
-        const residue_count = try cursor.count();
-        total_residue_count = std.math.add(usize, total_residue_count, residue_count) catch
-            return error.ZafSizeOverflow;
-        if (residue_count == 0 or total_residue_count > max_residue_count or
-            residue_count > cursor.bytes.len - cursor.offset)
-            return error.InvalidResidueCount;
-        const residues = try allocator.alloc(Residue, residue_count);
-        for (residues) |*residue| {
-            residue.code = try cursor.byte();
-            const comp = profile.residueName(residue.code) orelse return error.InvalidResidueCode;
-            atom_count = std.math.add(usize, atom_count, profile.atomTopology(comp).?.len) catch
+    const confidence_scale = profile.pow10(plddt_places).?;
+    const maximum_confidence = std.math.mul(u64, confidence_scale, 100) catch
+        return error.InvalidConfidenceScale;
+    var paired_atom_count: usize = 0;
+    const chains: []Chain = switch (shape) {
+        .general => blk: {
+            const chain_count = try cursor.count();
+            if (chain_count == 0 or chain_count > max_chain_count or
+                chain_count > cursor.bytes.len - cursor.offset)
+                return error.InvalidChainCount;
+            const result = try allocator.alloc(Chain, chain_count);
+            for (result) |*chain| {
+                const id = try cursor.string(allocator);
+                const entity_id = try cursor.string(allocator);
+                if (!std.unicode.utf8ValidateSlice(id) or !std.unicode.utf8ValidateSlice(entity_id) or
+                    !safeUnquoted(id) or !safeUnquoted(entity_id))
+                    return error.InvalidChainIdentifier;
+                const residues = try decodeResidueCodes(
+                    allocator,
+                    &cursor,
+                    &total_residue_count,
+                    &atom_count,
+                );
+                try decodeConfidence(&cursor, residues, maximum_confidence);
+                chain.* = .{ .id = id, .entity_id = entity_id, .residues = residues };
+            }
+            break :blk result;
+        },
+        .monomer => blk: {
+            const result = try allocator.alloc(Chain, 1);
+            const residues = try decodeResidueCodes(
+                allocator,
+                &cursor,
+                &total_residue_count,
+                &atom_count,
+            );
+            try decodeConfidence(&cursor, residues, maximum_confidence);
+            result[0] = .{ .id = "A", .entity_id = "1", .residues = residues };
+            break :blk result;
+        },
+        .homodimer => blk: {
+            const result = try allocator.alloc(Chain, 2);
+            const first = try decodeResidueCodes(
+                allocator,
+                &cursor,
+                &total_residue_count,
+                &atom_count,
+            );
+            paired_atom_count = atom_count;
+            try decodeConfidence(&cursor, first, maximum_confidence);
+            total_residue_count = std.math.add(usize, total_residue_count, first.len) catch
                 return error.ZafSizeOverflow;
-            if (atom_count > max_atom_count) return error.InvalidAtomCount;
-        }
-        const confidence_scale = profile.pow10(plddt_places).?;
-        const maximum_confidence = std.math.mul(u64, confidence_scale, 100) catch
-            return error.InvalidConfidenceScale;
-        for (residues) |*residue| {
-            residue.plddt = try cursor.varuint();
-            if (residue.plddt > maximum_confidence) return error.InvalidConfidence;
-        }
-        chain.* = .{ .id = id, .entity_id = entity_id, .residues = residues };
-    }
+            atom_count = std.math.add(usize, atom_count, paired_atom_count) catch
+                return error.ZafSizeOverflow;
+            if (total_residue_count > max_residue_count or atom_count > max_atom_count)
+                return error.InvalidAtomCount;
+            const second = try allocator.alloc(Residue, first.len);
+            for (second, first) |*target, source| target.code = source.code;
+            try decodeConfidence(&cursor, second, maximum_confidence);
+            result[0] = .{ .id = "A", .entity_id = "1", .residues = first };
+            result[1] = .{ .id = "B", .entity_id = "1", .residues = second };
+            break :blk result;
+        },
+        .heterodimer => blk: {
+            const reversed = switch (try cursor.byte()) {
+                0 => false,
+                1 => true,
+                else => return error.InvalidEntityOrder,
+            };
+            const result = try allocator.alloc(Chain, 2);
+            for (result, 0..) |*chain, index| {
+                const residues = try decodeResidueCodes(
+                    allocator,
+                    &cursor,
+                    &total_residue_count,
+                    &atom_count,
+                );
+                try decodeConfidence(&cursor, residues, maximum_confidence);
+                chain.* = .{
+                    .id = if (index == 0) "A" else "B",
+                    .entity_id = if (index == @intFromBool(reversed)) "1" else "2",
+                    .residues = residues,
+                };
+            }
+            break :blk result;
+        },
+    };
     const coordinate_length = try cursor.count();
     const minimum_coordinate_length = std.math.mul(usize, atom_count, 3) catch
         return error.ZafSizeOverflow;
@@ -635,7 +886,14 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
         try validateMetadata(allocator, metadata_bcif, block_name, atom_site_index, omissions);
     }
     if (cursor.offset != cursor.bytes.len) return error.TrailingZafData;
-    const decoded_coordinates = try coordinates.decode(allocator, coordinate_bytes, atom_count, .axis_delta);
+    const decoded_coordinates = switch (coordinate_predictor) {
+        .axis_delta => try coordinates.decode(allocator, coordinate_bytes, atom_count, .axis_delta),
+        .paired_rigid_delta => blk: {
+            if (shape != .homodimer or paired_atom_count == 0)
+                return error.InvalidCoordinatePredictor;
+            break :blk try coordinates.decodeRigidPairs(allocator, coordinate_bytes, paired_atom_count);
+        },
+    };
     try validateEntitySequences(chains);
     const result = Model{
         .arena = arena,
@@ -645,6 +903,8 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
         .coordinate_places = coordinate_places,
         .plddt_places = plddt_places,
         .omissions = omissions,
+        .shape = shape,
+        .coordinate_predictor = coordinate_predictor,
         .chains = chains,
         .coordinates = decoded_coordinates,
         .atom_site_index = atom_site_index,
@@ -652,6 +912,36 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
     };
     if (metadata_bcif.len != 0) try validateCoreMetadata(child_allocator, result);
     return result;
+}
+
+fn decodeResidueCodes(
+    allocator: std.mem.Allocator,
+    cursor: *Cursor,
+    total_residue_count: *usize,
+    atom_count: *usize,
+) ![]Residue {
+    const residue_count = try cursor.count();
+    total_residue_count.* = std.math.add(usize, total_residue_count.*, residue_count) catch
+        return error.ZafSizeOverflow;
+    if (residue_count == 0 or total_residue_count.* > max_residue_count or
+        residue_count > cursor.bytes.len - cursor.offset)
+        return error.InvalidResidueCount;
+    const residues = try allocator.alloc(Residue, residue_count);
+    for (residues) |*residue| {
+        residue.code = try cursor.byte();
+        const comp = profile.residueName(residue.code) orelse return error.InvalidResidueCode;
+        atom_count.* = std.math.add(usize, atom_count.*, profile.atomTopology(comp).?.len) catch
+            return error.ZafSizeOverflow;
+        if (atom_count.* > max_atom_count) return error.InvalidAtomCount;
+    }
+    return residues;
+}
+
+fn decodeConfidence(cursor: *Cursor, residues: []Residue, maximum: u64) !void {
+    for (residues) |*residue| {
+        residue.plddt = try cursor.varuint();
+        if (residue.plddt > maximum) return error.InvalidConfidence;
+    }
 }
 
 fn validateMetadata(
@@ -1266,6 +1556,105 @@ test "minimal ZAF detects corruption" {
     try std.testing.expectError(error.ZafChecksumMismatch, decode(std.testing.allocator, encoded));
 }
 
+test "compact monomer homodimer and reversed heterodimer round trip exact core" {
+    const cases = .{
+        .{ @embedFile("fixtures/af2-profile.cif"), Shape.monomer, CoordinatePredictor.axis_delta },
+        .{ @embedFile("fixtures/af2-homodimer.cif"), Shape.homodimer, CoordinatePredictor.axis_delta },
+        .{ @embedFile("fixtures/af2-heterodimer.cif"), Shape.heterodimer, CoordinatePredictor.axis_delta },
+    };
+    inline for (cases) |case| {
+        var source = try mmcif.parse(std.testing.allocator, case[0]);
+        defer source.deinit();
+        const encoded = try encodeMinimal(std.testing.allocator, source);
+        defer std.testing.allocator.free(encoded);
+        try std.testing.expectEqual(profileByte(case[1]), encoded[4]);
+        var decoded = try decode(std.testing.allocator, encoded);
+        defer decoded.deinit();
+        try std.testing.expectEqual(case[1], decoded.shape);
+        try std.testing.expectEqual(case[2], decoded.coordinate_predictor);
+        const reconstructed = try writeMmcif(std.testing.allocator, decoded);
+        defer std.testing.allocator.free(reconstructed);
+        var document = try mmcif.parse(std.testing.allocator, reconstructed);
+        defer document.deinit();
+        const report = try profile.analyze(std.testing.allocator, document);
+        try std.testing.expect(report.eligible());
+        const source_atom_site = source.blocks[0].category("atom_site").?;
+        const actual_atom_site = document.blocks[0].category("atom_site").?;
+        for ([_][]const u8{ "Cartn_x", "Cartn_y", "Cartn_z", "B_iso_or_equiv" }) |name| {
+            const expected = source_atom_site.column(name).?.values;
+            const actual = actual_atom_site.column(name).?.values;
+            try std.testing.expectEqual(expected.len, actual.len);
+            for (expected, actual) |left, right| {
+                const left_decimal = profile.parsePlainDecimal(left.text).?;
+                const right_decimal = profile.parsePlainDecimal(right.text).?;
+                const places = @max(left_decimal.places, right_decimal.places);
+                const left_scaled = left_decimal.coefficient * @as(i64, @intCast(profile.pow10(places - left_decimal.places).?));
+                const right_scaled = right_decimal.coefficient * @as(i64, @intCast(profile.pow10(places - right_decimal.places).?));
+                try std.testing.expectEqual(left_scaled, right_scaled);
+            }
+        }
+    }
+}
+
+test "shape forcing is explicit and malformed compact data never falls back" {
+    var monomer = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
+    defer monomer.deinit();
+    var forced = EncodeOptions.defaults(.minimal);
+    forced.shape_mode = .homodimer;
+    try std.testing.expectError(
+        error.ShapePredicateMismatch,
+        encodeWithOptions(std.testing.allocator, monomer, forced),
+    );
+
+    var heterodimer = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-heterodimer.cif"));
+    defer heterodimer.deinit();
+    const encoded = try encodeMinimal(std.testing.allocator, heterodimer);
+    defer std.testing.allocator.free(encoded);
+    var cursor = Cursor{ .bytes = encoded[11 .. encoded.len - 4] };
+    _ = try cursor.stringBorrowed();
+    encoded[11 + cursor.offset] = 2;
+    const checksum = std.hash.crc.Crc32.hash(encoded[0 .. encoded.len - 4]);
+    encoded[encoded.len - 4] = @truncate(checksum);
+    encoded[encoded.len - 3] = @truncate(checksum >> 8);
+    encoded[encoded.len - 2] = @truncate(checksum >> 16);
+    encoded[encoded.len - 1] = @truncate(checksum >> 24);
+    try std.testing.expectError(error.InvalidEntityOrder, decode(std.testing.allocator, encoded));
+    try std.testing.expectError(error.InvalidEntityOrder, scanLayout(encoded));
+}
+
+test "compact dimers preserve archive metadata and core semantics" {
+    inline for (.{
+        @embedFile("fixtures/af2-homodimer.cif"),
+        @embedFile("fixtures/af2-heterodimer.cif"),
+    }) |fixture| {
+        var source = try mmcif.parse(std.testing.allocator, fixture);
+        defer source.deinit();
+        const encoded = try encodeWithOptions(std.testing.allocator, source, .defaults(.archive));
+        defer std.testing.allocator.free(encoded);
+        var decoded = try decode(std.testing.allocator, encoded);
+        defer decoded.deinit();
+        const reconstructed = try writeMmcif(std.testing.allocator, decoded);
+        defer std.testing.allocator.free(reconstructed);
+        var actual = try mmcif.parse(std.testing.allocator, reconstructed);
+        defer actual.deinit();
+        try expectArchiveFixtureSemantics(source, actual);
+    }
+}
+
+test "forced general retains the legacy profile and chain grammar" {
+    var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
+    defer source.deinit();
+    var options = EncodeOptions.defaults(.minimal);
+    options.shape_mode = .general;
+    const encoded = try encodeWithOptions(std.testing.allocator, source, options);
+    defer std.testing.allocator.free(encoded);
+    try std.testing.expectEqual(profile_af2_standard_aa, encoded[4]);
+    try std.testing.expectEqualSlices(u8, @embedFile("fixtures/zaf-alpha2-general.fixture"), encoded);
+    var decoded = try decode(std.testing.allocator, encoded);
+    defer decoded.deinit();
+    try std.testing.expectEqual(Shape.general, decoded.shape);
+}
+
 test "archive and arena metadata presets reconstruct retained categories" {
     var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
     defer source.deinit();
@@ -1374,7 +1763,9 @@ test "dropping identifier or auxiliary structure metadata regenerates core categ
 test "decoder accepts alpha.1 minimal omission manifest" {
     var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
     defer source.deinit();
-    const encoded = try encodeMinimal(std.testing.allocator, source);
+    var options = EncodeOptions.defaults(.minimal);
+    options.shape_mode = .general;
+    const encoded = try encodeWithOptions(std.testing.allocator, source, options);
     defer std.testing.allocator.free(encoded);
     encoded[9] = @truncate(minimal_omissions_legacy);
     encoded[10] = @truncate(minimal_omissions_legacy >> 8);

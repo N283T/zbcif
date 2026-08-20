@@ -474,7 +474,7 @@ fn parseDirectory(allocator: std.mem.Allocator, payload: []const u8, index_offse
                 .residues = try entry_cursor.fixed64(),
                 .atoms = try entry_cursor.fixed64(),
             };
-            if (records[index].profile != zaf.profile_af2_standard_aa)
+            _ = zaf.shapeFromProfileByte(records[index].profile) catch
                 return error.UnsupportedZafProfile;
             if (records[index].effective_omissions & ~zaf.known_omissions != 0)
                 return error.InvalidOmissionManifest;
@@ -591,7 +591,7 @@ fn validateExtractedInfo(
 ) !void {
     var decoded = try zaf.decode(allocator, standalone);
     defer decoded.deinit();
-    if (expected.profile != zaf.profile_af2_standard_aa or
+    if (expected.profile != zaf.profileByte(decoded.shape) or
         !std.mem.eql(u8, decoded.block_name, expected.id) or
         decoded.wire_preset != expected.wire_preset or
         decoded.omissions != expected.effective_omissions or

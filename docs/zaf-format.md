@@ -13,30 +13,120 @@ a `varuint` byte length. Array and section sizes are checked before access.
 | Field | Encoding | Current value |
 | --- | --- | --- |
 | magic/version | 4 bytes | `ZAF\x01` |
-| profile | `u8` | `1` = AF2 standard-AA |
+| profile/shape | `u8` | packed recipe and chain-shape byte below |
 | wire preset | `u8` | archive `0`, arena `1`, minimal `2`, custom `3` |
-| coordinate predictor | `u8` | `1` = axis delta |
+| coordinate predictor | `u8` | `1` = axis delta, `2` = paired fixed-point rigid residual delta |
 | coordinate decimal places | `u8` | file-adaptive |
 | pLDDT decimal places | `u8` | file-adaptive |
 | omission manifest | `u16` | feature bits below |
 | data-block name | length + UTF-8 | source block name |
-| chain count | `varuint` | at least one |
-| chains | repeated record | described below |
+| chain body | conditional | selected by the profile/shape byte |
 | coordinate stream length | `varuint` | bytes |
 | coordinate stream | bytes | canonical ZigZag/LEB128 residuals |
 | preset metadata | conditional | absent only for `minimal` |
 | checksum | `u32` | CRC-32/ISO-HDLC over every preceding byte |
 
-Each chain record contains its chain ID, entity ID, residue count, one built-in
-amino-acid code per residue, and one scaled pLDDT `varuint` per residue. Atom
-count, names, elements, component identity, and ordering are derived from the
-sequence and the built-in AlphaFold heavy-atom topology. No ModelCIF dictionary
-is embedded or required at runtime.
+## Profile and compact chain shapes
 
-Coordinates are interleaved x/y/z scaled integers. The first value of each
-axis is stored directly; following values store `current - previous`. All
-arithmetic is checked and decoding must consume the section exactly. This is a
-lossless integer predictor, not coordinate quantization.
+The profile byte packs a two-bit chain shape in bits 7--6 and a six-bit recipe
+ID in bits 5--0:
+
+```
+  7 6 5             0
+ +---+---------------+
+ | S |   recipe ID   |
+ +---+---------------+
+```
+
+Recipe ID `1` is the AF2 standard-amino-acid recipe. Other recipe IDs are
+reserved and must be rejected. The defined complete profile bytes are:
+
+| Byte | Shape | Chain/body grammar after the data-block name |
+| ---: | --- | --- |
+| `0x01` | general | `chain_count`, then that many explicit chain records |
+| `0x41` | monomer | `N`, `sequence[N]`, `pLDDT_A[N]` |
+| `0x81` | homodimer | `N`, `sequence[N]`, `pLDDT_A[N]`, `pLDDT_B[N]` |
+| `0xc1` | heterodimer | `entity_order`, `NA`, `sequence_A[NA]`, `pLDDT_A[NA]`, `NB`, `sequence_B[NB]`, `pLDDT_B[NB]` |
+
+Lengths are canonical `varuint`s, each sequence item is one built-in residue
+code byte, and each pLDDT item is one non-negative scaled `varuint`. The general
+shape's explicit chain record is `chain_id`, `entity_id`, residue count,
+sequence, then pLDDT values. Consequently `0x01` retains the exact alpha.1 and
+alpha.2 core grammar.
+
+For a heterodimer, `entity_order` is one byte: `0` means `A -> 1, B -> 2`
+and `1` means `A -> 2, B -> 1`. Other values are invalid. This byte is needed
+because the NVIDIA corpus uses both entity orderings; the encoder never
+renumbers them merely to make the compact grammar fit.
+
+Compact shapes use the following implicit identities and ordering:
+
+| Shape | Chains | Entity mapping |
+| --- | --- | --- |
+| monomer | `A` | `A -> 1` |
+| homodimer | `A`, `B` | `A -> 1`, `B -> 1` |
+| heterodimer | `A`, `B` | either `A -> 1, B -> 2` or `A -> 2, B -> 1` |
+
+The homodimer stores its shared sequence and topology once, but always stores a
+separate pLDDT vector for each chain. Compact encoding therefore never assumes
+that confidence values are equal between homomer copies. Atom count, names,
+elements, component identity, and ordering are derived from each sequence and
+the built-in AlphaFold heavy-atom topology. No ModelCIF dictionary is embedded
+or required at runtime.
+
+An encoder may select a compact shape only after the ordinary AF2
+standard-amino-acid predicate succeeds and the source chain order, IDs, entity
+IDs, sequence mapping, and atom rows exactly match the corresponding implicit
+grammar. A homodimer additionally requires both chains to reference the same
+entity and therefore the same sequence. A heterodimer requires one of the two
+explicit mappings above; merely having two different sequences is not enough.
+If the ordinary profile is eligible but a compact predicate fails, automatic
+selection writes the general `0x01` shape. It must not rename chains, renumber
+entities, deduplicate unequal confidence, or silently discard exceptions to
+make a source fit. Failures of the ordinary predicate, including missing atoms,
+non-standard residues, or contradictory shared-entity sequences, remain hard
+errors rather than general-shape fallbacks.
+
+New decoders accept all four bytes and reconstruct the same logical core.
+Older decoders continue to read `0x01` files and reject compact bytes as
+unsupported profiles; there is no ambiguous reinterpretation. Encoders that
+offer a forced-general mode use `0x01` for interoperability with those alpha
+decoders.
+
+Predictor `1` stores coordinates as interleaved x/y/z scaled integers. The
+first value of each axis is stored directly; following values store
+`current - previous`.
+
+Predictor `2` is valid only for a compact homodimer, whose two chains have the
+same derived atom topology and atom count `N`. Its coordinate payload is:
+
+1. nine signed little-endian `i16` rotation coefficients in row-major order,
+   each representing `coefficient / 1000` and restricted to `[-1000,1000]`;
+2. three canonical signed ZigZag/LEB128 integer translations;
+3. for each corresponding atom index `i`, interleaved:
+   - three ordinary axis-delta values for `A[i]`;
+   - three delta-coded exact prediction-error values for `B[i]`.
+
+The integer decoder computes each predicted component using an `i128` dot
+product, division by 1000 rounded to nearest with halves away from zero, then
+adds the translation and the cumulatively decoded exact error. Therefore the
+stored transform never replaces a coordinate: it only predicts it, and the
+residual restores the original scaled integer exactly. The encoder compares
+the complete predictor-2 payload with predictor 1 and selects predictor 2 only
+when it is strictly smaller. A tie selects predictor 1.
+
+The encoder fit is specified for reproducible output: centroids and the A-to-B
+cross-covariance are accumulated in atom order as IEEE-754 `f64`; Horn's 4x4
+quaternion matrix is diagonalized by 64 cyclic Jacobi sweeps in pair order
+`01,02,03,12,13,23`; the largest eigenvalue uses the lowest-index tie; the
+quaternion sign is made positive at its first nonzero component; rotation
+entries are rounded to 1/1000 with halves away from zero. Translation is the
+rounded component-wise mean after applying the quantized rotation. A failed or
+overflowing fit falls back to predictor 1.
+
+All arithmetic in the decoder is checked and decoding must consume the section
+exactly. Both predictors are lossless integer predictors, not coordinate
+quantization.
 
 CRC-32 detects accidental corruption only. It is not an authenticity or
 security mechanism.
@@ -111,3 +201,11 @@ caps a standalone file at 4,096 chains, 1,000,000 residues, and 20,000,000 atoms
 before large model allocations. Embedded metadata decoding additionally bounds
 MessagePack nesting/container items, schema dimensions, total values, encoding
 depth, and transform source sizes before allocating their declared outputs.
+
+For compact shapes, declared residue counts are checked against the standalone
+resource limits before allocating sequence or confidence arrays. Atom counts
+are derived with checked addition from the selected topology (twice for a
+homodimer), and coordinate consumption must match that derived count exactly.
+Decoders reject invalid residue codes, confidence-length mismatches, arithmetic
+overflow, and any trailing shape-body data. They do not retry another shape
+grammar after a malformed compact body.

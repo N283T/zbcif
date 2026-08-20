@@ -84,6 +84,102 @@ pub const Report = struct {
     }
 };
 
+/// Chain/entity shapes whose identifiers can be reconstructed without storing
+/// them. `general` is the lossless fallback and retains explicit identifiers.
+pub const ChainShape = enum(u2) {
+    general = 0,
+    monomer = 1,
+    homodimer = 2,
+    heterodimer = 3,
+};
+
+/// Chooses the most compact shape whose implicit chain/entity grammar exactly
+/// matches an already analyzed document. A structural profile failure is not a
+/// compact-shape fallback: callers must still reject reports that are not
+/// eligible for their selected metadata policy.
+pub fn preferredChainShape(document: model.Document, report: Report) ChainShape {
+    if (!report.eligibleForArchive() or document.blocks.len != 1) return .general;
+    const block = document.blocks[0];
+    const atom_site = block.category("atom_site") orelse return .general;
+    const struct_asym = block.category("struct_asym") orelse return .general;
+    if (report.atoms != atom_site.rowCount()) return .general;
+
+    const shape = classifyCanonicalChainShape(atom_site, struct_asym);
+    const expected_chains: usize = switch (shape) {
+        .general => return .general,
+        .monomer => 1,
+        .homodimer, .heterodimer => 2,
+    };
+    return if (report.chains == expected_chains) shape else .general;
+}
+
+fn classifyCanonicalChainShape(atom_site: model.Category, struct_asym: model.Category) ChainShape {
+    const atom_asym = atom_site.column("label_asym_id") orelse return .general;
+    const atom_entity = atom_site.column("label_entity_id") orelse return .general;
+    const atom_rows = atom_site.rowCount();
+    if (atom_rows == 0 or atom_asym.values.len != atom_rows or atom_entity.values.len != atom_rows)
+        return .general;
+
+    var saw_a = false;
+    var saw_b = false;
+    var a_entity: ?[]const u8 = null;
+    var b_entity: ?[]const u8 = null;
+    for (0..atom_rows) |row| {
+        const asym_value = atom_asym.values[row];
+        const entity_value = atom_entity.values[row];
+        if (asym_value.kind != .present or entity_value.kind != .present) return .general;
+        if (std.mem.eql(u8, asym_value.text, "A")) {
+            if (saw_b or (!std.mem.eql(u8, entity_value.text, "1") and
+                !std.mem.eql(u8, entity_value.text, "2"))) return .general;
+            if (a_entity) |expected| {
+                if (!std.mem.eql(u8, entity_value.text, expected)) return .general;
+            } else {
+                a_entity = entity_value.text;
+            }
+            saw_a = true;
+        } else if (std.mem.eql(u8, asym_value.text, "B")) {
+            if (!saw_a) return .general;
+            saw_b = true;
+            if (b_entity) |expected| {
+                if (!std.mem.eql(u8, entity_value.text, expected)) return .general;
+            } else {
+                b_entity = entity_value.text;
+            }
+        } else {
+            return .general;
+        }
+    }
+    if (!saw_a) return .general;
+
+    const asym_id = struct_asym.column("id") orelse return .general;
+    const asym_entity = struct_asym.column("entity_id") orelse return .general;
+    const expected_rows: usize = if (saw_b) 2 else 1;
+    if (struct_asym.rowCount() != expected_rows or
+        asym_id.values.len != expected_rows or asym_entity.values.len != expected_rows)
+        return .general;
+    const first_entity = a_entity orelse return .general;
+    if (!presentTextEqual(asym_id.values[0], "A") or
+        !presentTextEqual(asym_entity.values[0], first_entity))
+        return .general;
+    if (!saw_b) return if (std.mem.eql(u8, first_entity, "1")) .monomer else .general;
+    if (!presentTextEqual(asym_id.values[1], "B")) return .general;
+
+    const entity = b_entity orelse return .general;
+    if (std.mem.eql(u8, first_entity, "1") and std.mem.eql(u8, entity, "1") and
+        presentTextEqual(asym_entity.values[1], "1"))
+        return .homodimer;
+    if (!std.mem.eql(u8, first_entity, entity) and
+        ((std.mem.eql(u8, first_entity, "1") and std.mem.eql(u8, entity, "2")) or
+            (std.mem.eql(u8, first_entity, "2") and std.mem.eql(u8, entity, "1"))) and
+        presentTextEqual(asym_entity.values[1], entity))
+        return .heterodimer;
+    return .general;
+}
+
+fn presentTextEqual(value: model.Value, expected: []const u8) bool {
+    return value.kind == .present and std.mem.eql(u8, value.text, expected);
+}
+
 const RequiredColumns = struct {
     group_pdb: model.Column,
     id: model.Column,
@@ -840,6 +936,83 @@ test "AF2 profile fixture is eligible and uses an adaptive exact scale" {
     try std.testing.expectEqual(@as(i64, -1200), report.scaled_coordinate_min);
     try std.testing.expectEqual(@as(i64, 4001), report.scaled_coordinate_max);
     try std.testing.expect(report.coordinate_varint_axis_delta_bytes > 0);
+    try std.testing.expectEqual(ChainShape.monomer, preferredChainShape(document, report));
+    var ineligible = report;
+    ineligible.add(.sequence_mismatch);
+    try std.testing.expectEqual(ChainShape.general, preferredChainShape(document, ineligible));
+}
+
+test "compact chain shape requires the exact implicit mapping and row order" {
+    const aabb = [_]model.Value{ .{ .text = "A" }, .{ .text = "A" }, .{ .text = "B" }, .{ .text = "B" } };
+    const abab = [_]model.Value{ .{ .text = "A" }, .{ .text = "B" }, .{ .text = "A" }, .{ .text = "B" } };
+    const entities_homo = [_]model.Value{ .{ .text = "1" }, .{ .text = "1" }, .{ .text = "1" }, .{ .text = "1" } };
+    const entities_hetero = [_]model.Value{ .{ .text = "1" }, .{ .text = "1" }, .{ .text = "2" }, .{ .text = "2" } };
+    const entities_hetero_reversed = [_]model.Value{ .{ .text = "2" }, .{ .text = "2" }, .{ .text = "1" }, .{ .text = "1" } };
+    const asym_ids = [_]model.Value{ .{ .text = "A" }, .{ .text = "B" } };
+    const asym_homo = [_]model.Value{ .{ .text = "1" }, .{ .text = "1" } };
+    const asym_hetero = [_]model.Value{ .{ .text = "1" }, .{ .text = "2" } };
+    const asym_hetero_reversed = [_]model.Value{ .{ .text = "2" }, .{ .text = "1" } };
+
+    try std.testing.expectEqual(
+        ChainShape.homodimer,
+        classifyShapeValues(&aabb, &entities_homo, &asym_ids, &asym_homo),
+    );
+    try std.testing.expectEqual(
+        ChainShape.heterodimer,
+        classifyShapeValues(&aabb, &entities_hetero, &asym_ids, &asym_hetero),
+    );
+    try std.testing.expectEqual(
+        ChainShape.heterodimer,
+        classifyShapeValues(&aabb, &entities_hetero_reversed, &asym_ids, &asym_hetero_reversed),
+    );
+    try std.testing.expectEqual(
+        ChainShape.general,
+        classifyShapeValues(&abab, &entities_homo, &asym_ids, &asym_homo),
+    );
+    try std.testing.expectEqual(
+        ChainShape.general,
+        classifyShapeValues(&aabb, &entities_homo, &asym_ids, &asym_hetero),
+    );
+
+    const mono_atoms = [_]model.Value{.{ .text = "A" }};
+    const mono_entities = [_]model.Value{.{ .text = "1" }};
+    const mono_asym = [_]model.Value{.{ .text = "A" }};
+    const mono_entity = [_]model.Value{.{ .text = "1" }};
+    try std.testing.expectEqual(
+        ChainShape.monomer,
+        classifyShapeValues(&mono_atoms, &mono_entities, &mono_asym, &mono_entity),
+    );
+
+    const noncanonical_atoms = [_]model.Value{.{ .text = "X" }};
+    try std.testing.expectEqual(
+        ChainShape.general,
+        classifyShapeValues(&noncanonical_atoms, &mono_entities, &mono_asym, &mono_entity),
+    );
+    const masked_atoms = [_]model.Value{.{ .text = "A", .kind = .unknown }};
+    try std.testing.expectEqual(
+        ChainShape.general,
+        classifyShapeValues(&masked_atoms, &mono_entities, &mono_asym, &mono_entity),
+    );
+}
+
+fn classifyShapeValues(
+    atom_asym_values: []const model.Value,
+    atom_entity_values: []const model.Value,
+    asym_id_values: []const model.Value,
+    asym_entity_values: []const model.Value,
+) ChainShape {
+    const atom_columns = [_]model.Column{
+        .{ .name = "label_asym_id", .values = atom_asym_values },
+        .{ .name = "label_entity_id", .values = atom_entity_values },
+    };
+    const asym_columns = [_]model.Column{
+        .{ .name = "id", .values = asym_id_values },
+        .{ .name = "entity_id", .values = asym_entity_values },
+    };
+    return classifyCanonicalChainShape(
+        .{ .name = "atom_site", .columns = &atom_columns },
+        .{ .name = "struct_asym", .columns = &asym_columns },
+    );
 }
 
 test "AF2 profile rejects a missing canonical atom" {

@@ -50,11 +50,14 @@ converted by decimal parsing directly to a signed scaled integer; binary
 floating point is never involved.  For example, at scale 1000, `-1.2` becomes
 `-1200` and `-1.200` also becomes `-1200`.
 
-Predictors operate only on these integers.  The initial benchmark compares raw
-integers, axis-wise delta, axis-wise second-order delta, and residue-reset
-axis-wise delta.  A predictor is accepted only if integer decode reproduces
-every scaled integer exactly.  Bit packing and an outer compressor may reduce
-bytes but may not alter values.
+Predictors operate only on these integers. The general, monomer, and
+heterodimer paths use axis-wise delta. Eligible homodimers additionally try a
+fixed-point rigid transform of chain A followed by exact chain-B residual
+deltas, selecting it only when its complete payload is smaller. The rigid
+decoder uses only checked integer operations; its exact residual restores every
+scaled integer. Bit packing and an outer compressor may reduce bytes but may
+not alter values. See [`zaf-dimer-predictor-analysis.md`](zaf-dimer-predictor-analysis.md)
+for the independent 1,000+1,000-file measurement and verifier.
 
 ## Reconstructed and retained data
 
