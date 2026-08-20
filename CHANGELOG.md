@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0-alpha.1] - 2026-08-20
+
+### Added
+
+- Experimental `.zafc` collection container with deterministic record order,
+  footer index, independently checksummed frames, exact whole-category shared
+  metadata templates, and inline fallback for every unshared variant.
+- File-backed positional reader that opens from the footer/index and extracts
+  only the requested record and referenced templates.
+- `zaf-collect pack`, `list`, `extract`, `unpack`, and `verify` commands,
+  including full semantic reconstruction validation and atomic outputs.
+- Allocation-free standalone ZAF core scanning and validated reconstruction APIs
+  so collection extraction reuses the same profile, manifest, resource-limit,
+  and metadata/core consistency checks as standalone files.
+
+### Changed
+
+- Entry-local inline metadata is independently gzip-compressed when beneficial,
+  retaining per-record extraction while avoiding whole-collection compression.
+- Collection template discovery is deterministic and memory-bounded; unknown,
+  rare, absent, and future category variants remain exact inline data.
+
+### Performance
+
+- On 1,000 NVIDIA heterodimers, 70,004,352 bytes of archive ZAF files pack into
+  an 11,893,946-byte collection with 47 shared templates. All 1,000 extracted
+  standalone files are byte-identical to their inputs.
+
 ## [0.2.0-alpha.2] - 2026-08-19
 
 ### Added

@@ -7,6 +7,8 @@ pub const compression = @import("compression.zig");
 pub const zaf_profile = @import("zaf_profile.zig");
 pub const zaf_coordinates = @import("zaf_coordinates.zig");
 pub const zaf = @import("zaf.zig");
+pub const zaf_collection = @import("zaf_collection.zig");
+pub const zaf_collection_file = @import("zaf_collection_file.zig");
 
 pub const Document = document.Document;
 pub const DataBlock = document.DataBlock;
@@ -24,4 +26,6 @@ test {
     _ = @import("zaf_profile.zig");
     _ = @import("zaf_coordinates.zig");
     _ = @import("zaf.zig");
+    _ = @import("zaf_collection.zig");
+    _ = @import("zaf_collection_file.zig");
 }

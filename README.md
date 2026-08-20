@@ -21,7 +21,11 @@ See [`docs/prior-art.md`](docs/prior-art.md) for locally available BinaryCIF ref
 - semantic mmCIF writing with safe quoting and multiline handling;
 - transparent `.gz` input and output;
 - transparent `.zst` input (including the NVIDIA AF2 corpus layout);
-- inspection and bidirectional mmCIF/BinaryCIF conversion commands.
+- inspection and bidirectional mmCIF/BinaryCIF conversion commands;
+- AF2 standard-AA ZAF archive/arena/minimal profiles with exact scaled-integer
+  coordinates and explicit omission manifests;
+- deterministic `.zafc` collections with exact shared metadata templates,
+  entry-local compression, indexed file-backed extraction, and full validation.
 
 The writer is schema-free and preserves exact integer/fixed-point values while
 using strings for values that cannot be classified safely. Reference comparison
@@ -46,6 +50,11 @@ zig build run -- zaf-encode --preset arena --keep secondary-structure model.cif.
 zig build run -- zaf-inspect model.zaf
 zig build run -- zaf-decode model.zaf model.minimal.cif
 scripts/benchmark-zaf-codec.sh model.cif.zst
+zig build run -- zaf-collect pack batch.zafc models/*.archive.zaf
+zig build run -- zaf-collect list --long batch.zafc
+zig build run -- zaf-collect extract batch.zafc AF-example-model_v1 extracted.zaf
+zig build run -- zaf-collect verify --full batch.zafc
+scripts/benchmark-zaf-collection.sh archive-zaf-directory
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
@@ -62,3 +71,9 @@ described in [`docs/zaf-format.md`](docs/zaf-format.md). Encoding always
 requires an explicit `archive`, `arena`, or `minimal` preset; feature-group
 overrides use `--keep` and `--drop`, and the resulting file is marked `custom`
 when it differs from its base preset.
+
+The experimental collection container, including exact shared
+metadata-category templates and inline exceptions, is specified in
+[`docs/zaf-collection.md`](docs/zaf-collection.md). Its commands are grouped
+under `zbcif zaf-collect`; measured template and compression evidence is in
+[`docs/zaf-collection-analysis.md`](docs/zaf-collection-analysis.md).

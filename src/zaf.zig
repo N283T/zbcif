@@ -14,7 +14,7 @@ pub const predictor_axis_delta: u8 = 1;
 pub const max_chain_count: usize = 4096;
 pub const max_residue_count: usize = 1_000_000;
 pub const max_atom_count: usize = 20_000_000;
-const metadata_limits = bcif_reader.Limits{
+pub const metadata_limits = bcif_reader.Limits{
     .max_messagepack_items = 100_000,
     .max_messagepack_depth = 32,
     .max_blocks = 1,
@@ -100,6 +100,30 @@ pub const Model = struct {
         for (self.chains) |chain| count += chain.residues.len;
         return count;
     }
+};
+
+/// Allocation-free section map for one complete standalone ZAF file.
+///
+/// `core_prefix` begins at the magic and ends immediately after the coordinate
+/// section.  The returned slices borrow from the caller's input.
+pub const StandaloneLayout = struct {
+    wire_preset: Preset,
+    base_preset: Preset,
+    wire_omissions: u16,
+    omissions: u16,
+    block_name: []const u8,
+    core_prefix: []const u8,
+    atom_site_index: usize,
+    metadata_bcif: []const u8,
+    checksum_offset: usize,
+};
+
+/// Metadata tail used to turn a validated core prefix back into a standalone
+/// archive, arena, or custom ZAF file.
+pub const MetadataAttachment = struct {
+    base_preset: Preset,
+    atom_site_index: usize,
+    bcif: []const u8,
 };
 
 const RawResidue = struct { comp: []const u8, plddt: []const u8 };
@@ -285,6 +309,240 @@ pub fn fitsStandaloneLimits(report: profile.Report) bool {
     return report.chains <= max_chain_count and
         report.residues <= max_residue_count and
         report.atoms <= max_atom_count;
+}
+
+pub const CorePrefixLayout = struct {
+    wire_preset: Preset,
+    wire_omissions: u16,
+    omissions: u16,
+    block_name: []const u8,
+    end: usize,
+};
+
+/// Scan and validate the framing and core payload of a complete standalone
+/// ZAF without allocating or decoding its metadata BinaryCIF document.
+pub fn scanLayout(input: []const u8) !StandaloneLayout {
+    if (input.len < magic.len + 7 + 4) return error.TruncatedZaf;
+    if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafMagic;
+    const checksum_offset = input.len - 4;
+    const stored_checksum = readU32Le(input[checksum_offset..]);
+    if (std.hash.crc.Crc32.hash(input[0..checksum_offset]) != stored_checksum)
+        return error.ZafChecksumMismatch;
+
+    const core = try scanCorePrefixForCollection(input[0..checksum_offset]);
+    var cursor = Cursor{ .bytes = input[core.end..checksum_offset] };
+    var base_preset = core.wire_preset;
+    var atom_site_index: usize = 0;
+    var metadata_bcif: []const u8 = &.{};
+    if (core.wire_preset != .minimal) {
+        if (core.wire_preset == .custom) {
+            base_preset = std.enums.fromInt(Preset, try cursor.byte()) orelse
+                return error.UnsupportedZafPreset;
+            if (base_preset == .custom) return error.UnsupportedZafPreset;
+            if (core.omissions == defaultOmissions(base_preset))
+                return error.NonCanonicalCustomPreset;
+        }
+        atom_site_index = try cursor.count();
+        metadata_bcif = try cursor.slice(try cursor.count());
+    }
+    if (cursor.offset != cursor.bytes.len) return error.TrailingZafData;
+    return .{
+        .wire_preset = core.wire_preset,
+        .base_preset = base_preset,
+        .wire_omissions = core.wire_omissions,
+        .omissions = core.omissions,
+        .block_name = core.block_name,
+        .core_prefix = input[0..core.end],
+        .atom_site_index = atom_site_index,
+        .metadata_bcif = metadata_bcif,
+        .checksum_offset = checksum_offset,
+    };
+}
+
+/// Rebuild a complete standalone ZAF from a core prefix returned by
+/// `scanLayout` and either no tail (minimal) or resolved metadata.  The result
+/// is passed through the ordinary decoder before it is returned, so collection
+/// template resolution cannot bypass metadata/core or resource validation.
+pub fn rebuildStandalone(
+    allocator: std.mem.Allocator,
+    core_prefix: []const u8,
+    attachment: ?MetadataAttachment,
+) ![]u8 {
+    const core = try scanCorePrefixForCollection(core_prefix);
+    if (core.end != core_prefix.len) return error.TrailingZafData;
+
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(allocator);
+    try output.appendSlice(allocator, core_prefix);
+    if (core.wire_preset == .minimal) {
+        if (attachment != null) return error.MetadataContradictsManifest;
+    } else {
+        const metadata = attachment orelse return error.IncompleteMetadataSection;
+        var base_preset = core.wire_preset;
+        if (core.wire_preset == .custom) {
+            base_preset = metadata.base_preset;
+            if (base_preset == .custom) return error.UnsupportedZafPreset;
+            if (core.omissions == defaultOmissions(base_preset))
+                return error.NonCanonicalCustomPreset;
+            try output.append(allocator, @intFromEnum(base_preset));
+        } else if (metadata.base_preset != core.wire_preset) {
+            return error.UnsupportedZafPreset;
+        }
+        try validateMetadata(
+            allocator,
+            metadata.bcif,
+            core.block_name,
+            metadata.atom_site_index,
+            core.omissions,
+        );
+        try appendVaruint(allocator, &output, metadata.atom_site_index);
+        try appendVaruint(allocator, &output, metadata.bcif.len);
+        try output.appendSlice(allocator, metadata.bcif);
+    }
+    const checksum = std.hash.crc.Crc32.hash(output.items);
+    try appendU32Le(allocator, &output, checksum);
+
+    // This deliberately uses the public path rather than duplicating the
+    // expensive semantic validation performed for metadata-bearing files.
+    var decoded = try decode(allocator, output.items);
+    decoded.deinit();
+    return output.toOwnedSlice(allocator);
+}
+
+/// Validate a collection-embedded standalone core prefix without requiring a
+/// metadata tail or checksum. Collection readers must still resolve metadata
+/// through `rebuildStandalone`, which performs the full semantic validation.
+pub fn scanCorePrefixForCollection(input: []const u8) !CorePrefixLayout {
+    if (input.len < magic.len + 7) return error.TruncatedZaf;
+    if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafMagic;
+    var cursor = Cursor{ .bytes = input[magic.len..] };
+    if (try cursor.byte() != profile_af2_standard_aa) return error.UnsupportedZafProfile;
+    const wire_preset = std.enums.fromInt(Preset, try cursor.byte()) orelse
+        return error.UnsupportedZafPreset;
+    if (try cursor.byte() != predictor_axis_delta) return error.UnsupportedCoordinatePredictor;
+    const coordinate_places = try cursor.byte();
+    const plddt_places = try cursor.byte();
+    _ = profile.pow10(coordinate_places) orelse return error.InvalidCoordinateScale;
+    const confidence_scale = profile.pow10(plddt_places) orelse
+        return error.InvalidConfidenceScale;
+    const maximum_confidence = std.math.mul(u64, confidence_scale, 100) catch
+        return error.InvalidConfidenceScale;
+    const wire_omissions = try cursor.u16Le();
+    if (wire_omissions & ~known_omissions != 0) return error.InvalidOmissionManifest;
+    switch (wire_preset) {
+        .archive => if (wire_omissions != archive_omissions) return error.InvalidOmissionManifest,
+        .arena => if (wire_omissions != arena_omissions) return error.InvalidOmissionManifest,
+        .minimal => if (wire_omissions != minimal_omissions and
+            wire_omissions != minimal_omissions_legacy) return error.InvalidOmissionManifest,
+        .custom => {},
+    }
+    const omissions = if (wire_preset == .minimal and wire_omissions == minimal_omissions_legacy)
+        minimal_omissions
+    else
+        wire_omissions;
+    const block_name = try cursor.stringBorrowed();
+    if (!std.unicode.utf8ValidateSlice(block_name) or !safeUnquoted(block_name))
+        return error.InvalidBlockName;
+
+    const chain_count = try cursor.count();
+    if (chain_count == 0 or chain_count > max_chain_count or
+        chain_count > cursor.bytes.len - cursor.offset) return error.InvalidChainCount;
+    var atom_count: usize = 0;
+    var residue_total: usize = 0;
+    var previous_chain_ids: [max_chain_count][]const u8 = undefined;
+    var previous_entity_ids: [max_chain_count][]const u8 = undefined;
+    var previous_residue_codes: [max_chain_count][]const u8 = undefined;
+    var chain_index: usize = 0;
+    while (chain_index < chain_count) : (chain_index += 1) {
+        const chain_id = try cursor.stringBorrowed();
+        const entity_id = try cursor.stringBorrowed();
+        if (!std.unicode.utf8ValidateSlice(chain_id) or !safeUnquoted(chain_id) or
+            !std.unicode.utf8ValidateSlice(entity_id) or !safeUnquoted(entity_id))
+            return error.InvalidChainIdentifier;
+        for (previous_chain_ids[0..chain_index]) |previous| {
+            if (std.mem.eql(u8, chain_id, previous)) return error.DuplicateChainIdentifier;
+        }
+        previous_chain_ids[chain_index] = chain_id;
+        previous_entity_ids[chain_index] = entity_id;
+
+        const residue_count = try cursor.count();
+        residue_total = std.math.add(usize, residue_total, residue_count) catch
+            return error.ZafSizeOverflow;
+        if (residue_count == 0 or residue_total > max_residue_count or
+            residue_count > cursor.bytes.len - cursor.offset) return error.InvalidResidueCount;
+        const residue_codes = try cursor.slice(residue_count);
+        for (previous_entity_ids[0..chain_index], previous_residue_codes[0..chain_index]) |previous_entity, previous_codes| {
+            if (std.mem.eql(u8, entity_id, previous_entity) and
+                !std.mem.eql(u8, residue_codes, previous_codes))
+                return error.EntitySequenceMismatch;
+        }
+        previous_residue_codes[chain_index] = residue_codes;
+        for (residue_codes) |code| {
+            const comp = profile.residueName(code) orelse return error.InvalidResidueCode;
+            atom_count = std.math.add(usize, atom_count, profile.atomTopology(comp).?.len) catch
+                return error.ZafSizeOverflow;
+            if (atom_count > max_atom_count) return error.InvalidAtomCount;
+        }
+        var residue_index: usize = 0;
+        while (residue_index < residue_count) : (residue_index += 1) {
+            if (try cursor.varuint() > maximum_confidence) return error.InvalidConfidence;
+        }
+    }
+    const coordinate_length = try cursor.count();
+    const minimum_coordinate_length = std.math.mul(usize, atom_count, 3) catch
+        return error.ZafSizeOverflow;
+    if (coordinate_length < minimum_coordinate_length)
+        return error.InvalidCoordinateSectionLength;
+    const coordinate_bytes = try cursor.slice(coordinate_length);
+    try validateCoordinateBytes(coordinate_bytes, atom_count);
+    return .{
+        .wire_preset = wire_preset,
+        .wire_omissions = wire_omissions,
+        .omissions = omissions,
+        .block_name = block_name,
+        .end = magic.len + cursor.offset,
+    };
+}
+
+fn validateCoordinateBytes(bytes: []const u8, atom_count: usize) !void {
+    var offset: usize = 0;
+    var previous: [3]i64 = @splat(0);
+    var initialized: [3]bool = @splat(false);
+    var atom: usize = 0;
+    while (atom < atom_count) : (atom += 1) {
+        for (0..3) |axis| {
+            const residual = try readCoordinateVarint(bytes, &offset);
+            const scaled = if (initialized[axis])
+                std.math.add(i64, previous[axis], residual) catch return error.CoordinateOverflow
+            else
+                residual;
+            initialized[axis] = true;
+            previous[axis] = scaled;
+        }
+    }
+    if (offset != bytes.len) return error.TrailingCoordinateData;
+}
+
+fn readCoordinateVarint(bytes: []const u8, offset: *usize) !i64 {
+    var encoded: u64 = 0;
+    var shift: u6 = 0;
+    var byte_count: usize = 0;
+    while (true) {
+        if (offset.* >= bytes.len) return error.TruncatedCoordinateData;
+        const byte = bytes[offset.*];
+        offset.* += 1;
+        byte_count += 1;
+        if (shift == 63 and byte > 1) return error.CoordinateOverflow;
+        encoded |= @as(u64, byte & 0x7f) << shift;
+        if (byte & 0x80 == 0) {
+            if (byte_count > 1 and byte == 0) return error.NonCanonicalCoordinateVarint;
+            break;
+        }
+        if (shift >= 63) return error.CoordinateOverflow;
+        shift += 7;
+    }
+    if (encoded & 1 == 0) return @intCast(encoded >> 1);
+    return -@as(i64, @intCast(encoded >> 1)) - 1;
 }
 
 pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
@@ -890,6 +1148,10 @@ const Cursor = struct {
     fn string(self: *Cursor, allocator: std.mem.Allocator) ![]const u8 {
         return allocator.dupe(u8, try self.slice(try self.count()));
     }
+
+    fn stringBorrowed(self: *Cursor) ![]const u8 {
+        return self.slice(try self.count());
+    }
 };
 
 fn appendVaruint(allocator: std.mem.Allocator, output: *std.ArrayList(u8), input: anytype) !void {
@@ -936,6 +1198,12 @@ fn safeUnquoted(value: []const u8) bool {
         if (!(std.ascii.isAlphanumeric(byte) or byte == '_' or byte == '-' or byte == '.')) return false;
     }
     return true;
+}
+
+/// Return whether a value is valid for the restricted AF2 profile block,
+/// chain, entity, and collection record identifiers.
+pub fn validProfileIdentifier(value: []const u8) bool {
+    return std.unicode.utf8ValidateSlice(value) and safeUnquoted(value);
 }
 
 fn writeToken(writer: *Io.Writer, value: []const u8) !void {
@@ -1118,6 +1386,12 @@ test "decoder accepts alpha.1 minimal omission manifest" {
     var decoded = try decode(std.testing.allocator, encoded);
     defer decoded.deinit();
     try std.testing.expectEqual(minimal_omissions, decoded.omissions);
+    const layout = try scanLayout(encoded);
+    try std.testing.expectEqual(minimal_omissions_legacy, layout.wire_omissions);
+    try std.testing.expectEqual(minimal_omissions, layout.omissions);
+    const rebuilt = try rebuildStandalone(std.testing.allocator, layout.core_prefix, null);
+    defer std.testing.allocator.free(rebuilt);
+    try std.testing.expectEqualSlices(u8, encoded, rebuilt);
 }
 
 test "unknown metadata is either retained or explicitly omitted" {
@@ -1189,6 +1463,67 @@ test "encoder and decoder share standalone profile size limits" {
     report.residues = max_residue_count;
     report.atoms += 1;
     try std.testing.expect(!fitsStandaloneLimits(report));
+}
+
+test "standalone layout scan and rebuild preserve archive minimal and custom bytes" {
+    var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
+    defer source.deinit();
+
+    const cases = [_]EncodeOptions{
+        .defaults(.archive),
+        .defaults(.minimal),
+        .{
+            .base_preset = .arena,
+            .omissions = arena_omissions | (@as(u16, 1) << 2),
+        },
+    };
+    for (cases) |options| {
+        const encoded = try encodeWithOptions(std.testing.allocator, source, options);
+        defer std.testing.allocator.free(encoded);
+        const layout = try scanLayout(encoded);
+        try std.testing.expectEqualSlices(u8, encoded[0..layout.core_prefix.len], layout.core_prefix);
+        try std.testing.expectEqual(encoded.len - 4, layout.checksum_offset);
+        const attachment: ?MetadataAttachment = if (layout.wire_preset == .minimal)
+            null
+        else
+            .{
+                .base_preset = layout.base_preset,
+                .atom_site_index = layout.atom_site_index,
+                .bcif = layout.metadata_bcif,
+            };
+        const rebuilt = try rebuildStandalone(std.testing.allocator, layout.core_prefix, attachment);
+        defer std.testing.allocator.free(rebuilt);
+        try std.testing.expectEqualSlices(u8, encoded, rebuilt);
+    }
+}
+
+test "standalone layout rejects truncation tampering and malformed core prefixes" {
+    var source = try mmcif.parse(std.testing.allocator, @embedFile("fixtures/af2-profile.cif"));
+    defer source.deinit();
+    const encoded = try encodeWithOptions(std.testing.allocator, source, .defaults(.archive));
+    defer std.testing.allocator.free(encoded);
+    const layout = try scanLayout(encoded);
+
+    try std.testing.expectError(error.ZafChecksumMismatch, scanLayout(encoded[0 .. encoded.len - 1]));
+    encoded[encoded.len / 2] ^= 1;
+    try std.testing.expectError(error.ZafChecksumMismatch, scanLayout(encoded));
+    encoded[encoded.len / 2] ^= 1;
+
+    const broken_prefix = try std.testing.allocator.dupe(u8, layout.core_prefix);
+    defer std.testing.allocator.free(broken_prefix);
+    broken_prefix[broken_prefix.len - 1] |= 0x80;
+    try std.testing.expectError(
+        error.TruncatedCoordinateData,
+        rebuildStandalone(std.testing.allocator, broken_prefix, .{
+            .base_preset = layout.base_preset,
+            .atom_site_index = layout.atom_site_index,
+            .bcif = layout.metadata_bcif,
+        }),
+    );
+    try std.testing.expectError(
+        error.IncompleteMetadataSection,
+        rebuildStandalone(std.testing.allocator, layout.core_prefix, null),
+    );
 }
 
 fn expectArchiveFixtureSemantics(expected: model.Document, actual: model.Document) !void {
