@@ -248,7 +248,7 @@ temporary workspace paths are not part of the portable result contract.
 
 ## Measured 100 + 100 result
 
-The final run used clean commit `fce715d241d8dc0aed6deb2dff3798176c047d51`,
+The final run used clean commit `ee17f7ec49c73c8eec06a438fe9bfd9c1f04b22e`,
 100 NVIDIA AF2 heterodimers, and 100 NVIDIA AF2 homodimers. All 200 records
 completed for exact ZAF/ZAFC, ZAF-Q, Foldcomp, and PIC. PDC failed direct
 ModelCIF input and ProteStAr had no executable, so both practical rows used the
