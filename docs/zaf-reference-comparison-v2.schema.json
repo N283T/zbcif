@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/N283T/zbcif/docs/zaf-reference-comparison-v2.schema.json",
+  "title": "ZAF two-track reference-codec comparison v2",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/record" },
+    { "$ref": "#/$defs/summary" }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": ["success", "unsupported", "reject", "failed"]
+    },
+    "artifactFile": {
+      "type": "object",
+      "required": ["name", "role", "bytes", "sha256"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "role": {
+          "enum": [
+            "primary_payload",
+            "required_sidecar",
+            "association",
+            "index",
+            "dictionary",
+            "template",
+            "other_required",
+            "native_component",
+            "semantic_correction"
+          ]
+        },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "nativeArtifacts": {
+      "type": "object",
+      "required": [
+        "primary_payload_bytes",
+        "required_sidecar_bytes",
+        "artifact_bytes",
+        "package_bytes",
+        "outer_bytes",
+        "artifact_count",
+        "package",
+        "files"
+      ],
+      "properties": {
+        "primary_payload_bytes": { "type": "integer", "minimum": 0 },
+        "required_sidecar_bytes": { "type": "integer", "minimum": 0 },
+        "artifact_bytes": { "type": "integer", "minimum": 0 },
+        "package_bytes": { "type": "integer", "minimum": 0 },
+        "outer_bytes": { "type": "integer", "minimum": 0 },
+        "artifact_count": { "type": "integer", "minimum": 1 },
+        "package": { "type": "string", "minLength": 1 },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/artifactFile" }
+        }
+      }
+    },
+    "nativePractical": {
+      "type": "object",
+      "required": [
+        "fallback_used",
+        "population_transfer_artifact_bytes",
+        "population_transfer_package_bytes",
+        "population_transfer_outer_bytes",
+        "fallback_bytes",
+        "population_coverage_complete"
+      ],
+      "properties": {
+        "fallback_used": { "type": "boolean" },
+        "population_transfer_artifact_bytes": { "type": "integer", "minimum": 0 },
+        "population_transfer_package_bytes": { "type": "integer", "minimum": 0 },
+        "population_transfer_outer_bytes": { "type": "integer", "minimum": 0 },
+        "fallback_bytes": { "type": "integer", "minimum": 0 },
+        "population_coverage_complete": { "type": "boolean" }
+      }
+    },
+    "semanticDistortion": {
+      "type": "object",
+      "required": [
+        "coordinate_exact",
+        "sum_squared_distance_angstrom2",
+        "max_axis_error_angstrom",
+        "max_distance_error_angstrom"
+      ],
+      "properties": {
+        "atom_count": { "type": "integer", "minimum": 1 },
+        "source_atom_count": { "type": "integer", "minimum": 1 },
+        "coordinate_exact": { "type": "boolean" },
+        "sum_squared_distance_angstrom2": { "type": "number", "minimum": 0 },
+        "rmsd_angstrom": { "type": "number", "minimum": 0 },
+        "max_axis_error_angstrom": { "type": "number", "minimum": 0 },
+        "max_distance_error_angstrom": { "type": "number", "minimum": 0 }
+      },
+      "anyOf": [
+        { "required": ["atom_count"] },
+        { "required": ["source_atom_count"] }
+      ]
+    },
+    "independentValidation": {
+      "type": "object",
+      "required": [
+        "decoder",
+        "ordered_identity_equal",
+        "coordinates_decoded_from_counted_artifacts",
+        "counted_artifacts_self_contained"
+      ],
+      "properties": {
+        "decoder": { "type": "string", "minLength": 1 },
+        "ordered_identity_equal": { "const": true },
+        "coordinates_decoded_from_counted_artifacts": { "const": true },
+        "counted_artifacts_self_contained": { "const": true }
+      }
+    },
+    "semantic": {
+      "type": "object",
+      "required": ["target_profile", "status"],
+      "properties": {
+        "target_profile": { "const": "ordered_atom_identity_cartesian_v1" },
+        "status": { "enum": ["success", "not_comparable", "failed"] },
+        "fidelity": { "type": "string", "minLength": 1 },
+        "native_component_bytes": { "type": "integer", "minimum": 0 },
+        "correction_bytes": { "type": "integer", "minimum": 0 },
+        "normalized_total_bytes": { "type": "integer", "minimum": 0 },
+        "distortion": { "$ref": "#/$defs/semanticDistortion" },
+        "independent_validation": { "$ref": "#/$defs/independentValidation" },
+        "counted_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/artifactFile" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "success" } } },
+          "then": {
+            "required": [
+              "fidelity",
+              "native_component_bytes",
+              "correction_bytes",
+              "normalized_total_bytes",
+              "distortion",
+              "independent_validation",
+              "counted_artifacts"
+            ]
+          }
+        }
+      ]
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "adapter",
+        "corpus",
+        "source_name",
+        "source_sha256",
+        "source_as_delivered_bytes",
+        "semantic_scope",
+        "primary_status",
+        "native_practical",
+        "semantic_normalized"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-reference-comparison-v2" },
+        "adapter": { "type": "string" },
+        "corpus": { "enum": ["homodimer", "heterodimer"] },
+        "source_name": { "type": "string" },
+        "source_sha256": { "$ref": "#/$defs/sha256" },
+        "source_as_delivered_bytes": { "type": "integer", "minimum": 1 },
+        "semantic_scope": { "type": "string" },
+        "primary_status": { "$ref": "#/$defs/status" },
+        "reason": { "type": ["string", "null"] },
+        "native_artifacts": { "$ref": "#/$defs/nativeArtifacts" },
+        "native_practical": { "$ref": "#/$defs/nativePractical" },
+        "semantic_normalized": { "$ref": "#/$defs/semantic" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "primary_status": { "const": "success" } } },
+          "then": { "required": ["native_artifacts"] }
+        }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "schema",
+        "created_utc",
+        "seed",
+        "sample_size_per_corpus",
+        "comparison_contract",
+        "binaries",
+        "populations",
+        "script_sha256",
+        "records_file",
+        "report_file"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-reference-comparison-v2" },
+        "created_utc": { "type": "string" },
+        "seed": { "type": "integer" },
+        "sample_size_per_corpus": { "type": "integer", "minimum": 1 },
+        "comparison_contract": { "type": "object" },
+        "binaries": { "type": "object" },
+        "populations": { "type": "object" },
+        "source_revision": { "type": ["string", "null"] },
+        "source_dirty": { "type": ["boolean", "null"] },
+        "script_sha256": { "$ref": "#/$defs/sha256" },
+        "records_file": { "type": "string" },
+        "report_file": { "type": "string" }
+      }
+    },
+    "nativeAggregate": {
+      "type": "object",
+      "required": [
+        "adapter",
+        "corpus",
+        "attempted_records",
+        "primary_statuses",
+        "primary_success_records",
+        "fallback_records",
+        "population_coverage_complete",
+        "successful_primary_payload_bytes",
+        "successful_required_sidecar_bytes",
+        "practical_population_artifact_bytes",
+        "practical_population_record_package_bytes",
+        "practical_population_record_outer_bytes",
+        "fallback_bytes"
+      ],
+      "properties": {
+        "adapter": { "type": "string" },
+        "corpus": { "enum": ["homodimer", "heterodimer"] },
+        "attempted_records": { "type": "integer", "minimum": 1 },
+        "primary_statuses": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/status" },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "primary_success_records": { "type": "integer", "minimum": 0 },
+        "fallback_records": { "type": "integer", "minimum": 0 },
+        "population_coverage_complete": { "type": "boolean" },
+        "successful_primary_payload_bytes": { "type": "integer", "minimum": 0 },
+        "successful_required_sidecar_bytes": { "type": "integer", "minimum": 0 },
+        "practical_population_artifact_bytes": { "type": "integer", "minimum": 0 },
+        "practical_population_record_package_bytes": { "type": "integer", "minimum": 0 },
+        "practical_population_record_outer_bytes": { "type": "integer", "minimum": 0 },
+        "fallback_bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "semanticAggregateDistortion": {
+      "type": "object",
+      "required": [
+        "coordinate_exact_records",
+        "atom_weighted_rmsd_angstrom",
+        "max_axis_error_angstrom",
+        "max_distance_error_angstrom"
+      ],
+      "properties": {
+        "coordinate_exact_records": { "type": "integer", "minimum": 0 },
+        "atom_weighted_rmsd_angstrom": { "type": "number", "minimum": 0 },
+        "max_axis_error_angstrom": { "type": "number", "minimum": 0 },
+        "max_distance_error_angstrom": { "type": "number", "minimum": 0 }
+      }
+    },
+    "semanticAggregate": {
+      "type": "object",
+      "required": [
+        "adapter",
+        "corpus",
+        "target_profile",
+        "semantic_representation",
+        "fidelity",
+        "attempted_records",
+        "normalized_success_records",
+        "population_ordered_names_sha256",
+        "population_ordered_names_and_content_sha256",
+        "population_coverage_complete",
+        "rankable",
+        "native_component_bytes",
+        "correction_bytes",
+        "normalized_total_bytes"
+      ],
+      "properties": {
+        "adapter": { "type": "string" },
+        "corpus": { "enum": ["homodimer", "heterodimer"] },
+        "target_profile": { "const": "ordered_atom_identity_cartesian_v1" },
+        "semantic_representation": { "type": "string", "minLength": 1 },
+        "fidelity": { "type": "string", "minLength": 1 },
+        "attempted_records": { "type": "integer", "minimum": 1 },
+        "normalized_success_records": { "type": "integer", "minimum": 0 },
+        "population_ordered_names_sha256": { "$ref": "#/$defs/sha256" },
+        "population_ordered_names_and_content_sha256": { "$ref": "#/$defs/sha256" },
+        "population_coverage_complete": { "type": "boolean" },
+        "rankable": { "type": "boolean" },
+        "non_rankable_reason": { "type": "string", "minLength": 1 },
+        "native_component_bytes": { "type": "integer", "minimum": 0 },
+        "correction_bytes": { "type": "integer", "minimum": 0 },
+        "normalized_total_bytes": { "type": "integer", "minimum": 0 },
+        "distortion": { "$ref": "#/$defs/semanticAggregateDistortion" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "normalized_success_records": { "minimum": 1 } } },
+          "then": { "required": ["distortion"] }
+        },
+        {
+          "if": { "properties": { "rankable": { "const": true } } },
+          "then": {
+            "properties": {
+              "population_coverage_complete": { "const": true }
+            }
+          },
+          "else": { "required": ["non_rankable_reason"] }
+        }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "required": ["schema", "manifest", "native_practical_aggregates", "semantic_normalized_aggregates"],
+      "properties": {
+        "schema": { "const": "zaf-reference-comparison-v2" },
+        "manifest": { "$ref": "#/$defs/manifest" },
+        "native_practical_aggregates": { "type": "array", "items": { "$ref": "#/$defs/nativeAggregate" } },
+        "semantic_normalized_aggregates": { "type": "array", "items": { "$ref": "#/$defs/semanticAggregate" } }
+      }
+    }
+  }
+}

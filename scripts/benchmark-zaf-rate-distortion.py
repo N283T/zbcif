@@ -32,10 +32,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from bounded_subprocess import run_bounded
 
 
 SCHEMA = "zaf-rate-distortion-v1"
 DEFAULT_SEED = 0x5A46
+MAX_SOURCE_BYTES = 1 << 29
 DEFAULT_STEPS = ("0.01", "0.02", "0.05", "0.1")
 INTERFACE_CUTOFF_ANGSTROM = 8.0
 
@@ -74,19 +76,21 @@ def sample_content_hashes(paths: list[Path]) -> tuple[dict[Path, str], str]:
 
 
 def read_source(path: Path) -> bytes:
-    if path.suffix == ".zst":
-        return subprocess.run(
-            ["zstd", "-q", "-d", "-c", str(path)],
-            check=True,
-            stdout=subprocess.PIPE,
-        ).stdout
-    if path.suffix == ".gz":
-        return subprocess.run(
-            ["gzip", "-d", "-c", str(path)],
-            check=True,
-            stdout=subprocess.PIPE,
-        ).stdout
-    return path.read_bytes()
+    if path.suffix in {".zst", ".gz"}:
+        command = ["zstd", "-q", "-d", "-c", str(path)] if path.suffix == ".zst" else ["gzip", "-d", "-c", str(path)]
+        result = run_bounded(command, timeout_seconds=300.0, stdout_limit=MAX_SOURCE_BYTES + 1, stderr_limit=4096)
+        if result.output_limit_exceeded or len(result.stdout) > MAX_SOURCE_BYTES:
+            raise ValueError("source_decompressed_size_limit_exceeded")
+        if result.timed_out:
+            raise ValueError("source_decompression_timeout")
+        if result.returncode != 0:
+            raise ValueError("source_decompression_failed")
+        return result.stdout
+    with path.open("rb") as stream:
+        value = stream.read(MAX_SOURCE_BYTES + 1)
+    if len(value) > MAX_SOURCE_BYTES:
+        raise ValueError("source_size_limit_exceeded")
+    return value
 
 
 def parse_atom_site(path: Path) -> AtomTable:
@@ -386,7 +390,7 @@ def parse_time_metrics(path: Path, system: str) -> dict[str, Any]:
     return {"max_rss_bytes": rss, "measurement_log": text.strip()}
 
 
-def run_measured(command: list[str], log_prefix: Path) -> dict[str, Any]:
+def run_measured(command: list[str], log_prefix: Path, timeout_seconds: float = 300.0) -> dict[str, Any]:
     system = platform.system()
     time_binary = Path("/usr/bin/time")
     metrics_path = log_prefix.with_suffix(".time.txt")
@@ -399,14 +403,27 @@ def run_measured(command: list[str], log_prefix: Path) -> dict[str, Any]:
     else:
         wrapped = command
     started = time.perf_counter()
-    with stderr_path.open("wb") as stderr:
-        result = subprocess.run(wrapped, stdout=subprocess.DEVNULL, stderr=stderr)
+    result = run_bounded(
+        wrapped,
+        timeout_seconds=timeout_seconds,
+        stdout_limit=0,
+        stderr_limit=1 << 20,
+    )
+    stderr = bytearray(result.stderr)
+    if result.timed_out:
+        stderr.extend(f"\ncommand timed out after {timeout_seconds} seconds\n".encode())
+    if result.output_limit_exceeded:
+        stderr.extend(b"\ncommand diagnostic output limit exceeded\n")
+    stderr_path.write_bytes(stderr)
+    exit_code = 124 if result.timed_out else result.returncode
     elapsed = time.perf_counter() - started
     measured = parse_time_metrics(metrics_path, system)
     measured.update(
         {
             "wall_seconds": elapsed,
-            "exit_code": result.returncode,
+            "exit_code": exit_code,
+            "timed_out": result.timed_out,
+            "output_limit_exceeded": result.output_limit_exceeded,
             "command": command,
             "stderr": stderr_path.read_text(errors="replace")[-4096:],
         }
@@ -556,22 +573,24 @@ def run_zaf_record(
             "timing": {"encode": encode},
         }
     if step is not None:
-        inspect = subprocess.run(
+        inspect = run_bounded(
             [str(zbcif), "zafq-inspect", str(encoded)],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            timeout_seconds=60.0,
+            stdout_limit=1 << 20,
+            stderr_limit=1 << 20,
         )
-        if inspect.returncode != 0:
+        inspect_stdout = inspect.stdout.decode(errors="replace")
+        inspect_stderr = inspect.stderr.decode(errors="replace")
+        if inspect.timed_out or inspect.output_limit_exceeded or inspect.returncode != 0:
             return {
                 **base,
                 "status": "failed",
-                "reason": f"zafq-inspect failed: {inspect.stderr[-4096:]}",
+                "reason": f"zafq-inspect failed: {inspect_stderr[-4096:]}",
                 "timing": {"encode": encode},
             }
         prefix = "coordinate_step_angstrom:"
         actual_step_text = next(
-            (line.removeprefix(prefix).strip() for line in inspect.stdout.splitlines() if line.startswith(prefix)),
+            (line.removeprefix(prefix).strip() for line in inspect_stdout.splitlines() if line.startswith(prefix)),
             None,
         )
         try:

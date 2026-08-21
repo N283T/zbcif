@@ -90,8 +90,14 @@ The bounded-coordinate sibling format is specified in
 coordinate-error, interface, timing, and reference-tool benchmark contract is
 documented in
 [`docs/zaf-rate-distortion-benchmark.md`](docs/zaf-rate-distortion-benchmark.md).
-The first independently verified 100-homodimer plus 100-heterodimer results are
-reported in [`docs/zafq-analysis.md`](docs/zafq-analysis.md).
+The independently verified 1,000-homodimer plus 1,000-heterodimer results are
+reported in [`docs/zafq-analysis.md`](docs/zafq-analysis.md). Native/practical
+absolute bytes and semantic-normalized comparisons with Foldcomp, PDC, PIC,
+and ProteStAr are deliberately reported as two complementary tracks in
+[`docs/reference-codec-comparison.md`](docs/reference-codec-comparison.md).
+Its deterministic 100+100 run reports both the much smaller but lossy
+Foldcomp practical payloads and the zero-error exact ZAF comparison, rather
+than collapsing unlike fidelity/metadata contracts into one leaderboard.
 Lossy encoding has no default step and requires the literal
 `--accept-coordinate-loss`; `.zaf` and the exact ZAF API are unchanged.
 The multi-codec product direction, reference implementations, candidate codec
