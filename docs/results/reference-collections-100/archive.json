@@ -2,19 +2,19 @@
   "files": {
     "README.md": {
       "bytes": 3916,
-      "sha256": "b4be16dd82da644c6e996c5d261c4d94da869f3a2eb18389f6e28345917b70d4"
+      "sha256": "96da1a2219bab91b6d54b027f946f9a15226c876bdccf74d788fec847b43ad16"
     },
     "bundles.jsonl": {
-      "bytes": 111461,
-      "sha256": "53188491489aaf1dd20f343c4cac0e002a611686920b109d8454f86623f36980"
+      "bytes": 111360,
+      "sha256": "17e105e6d6a77c59a69136148b1c8134b21dee8e1aad0e8b7ff610a31ae5f7dd"
     },
     "manifest.json": {
-      "bytes": 10151,
-      "sha256": "b11849882ff440ca8f20ab8bd7216d3f6bc24a56cb3dd0596d95d98b4d1e5482"
+      "bytes": 10150,
+      "sha256": "9a2d6cbad373d906fb60ace06d9724fbc796c600aa8142d1f4d03542b1d27522"
     },
     "reference-records-manifest.json": {
       "bytes": 4037,
-      "sha256": "11c2b68920db652e882c7da0141327c3101eb9fc575a0c670b531e9151fdf0f7"
+      "sha256": "0529c5502f4f8e1898da072140402c83d890beffc9ed5bdc1b49c0922bfefed4"
     },
     "reference-records-report.md": {
       "bytes": 10965,
@@ -22,27 +22,27 @@
     },
     "reference-records-summary.json": {
       "bytes": 27076,
-      "sha256": "ace5bd320f4ec88e355347e3b57ee1d2bac78d8f62b1d441f2755cd04c81c3e7"
+      "sha256": "81f2c43256bdf61b7dd08d516c1cfda0294375eaa4684a44892c189d272a90fa"
     },
     "reference-records.jsonl.zst": {
-      "bytes": 262224,
-      "sha256": "afd61fa7666b1aa983dbfa0346f2f30783243dd882b50207ca5fb484ed33aaf0"
+      "bytes": 263324,
+      "sha256": "576fc35365ca7f03431b6cb0b65943216f1b8d3dcd8b6e6ed0079a2705ff93ff"
     },
     "report.md": {
-      "bytes": 8537,
-      "sha256": "2fe480e6a291dc0dfe7bbca89b3add3492121424b6eaf19df3a69a6a46eadfca"
+      "bytes": 8536,
+      "sha256": "1c25af37fc90c6711607e8c2dbd91d22df5669be7bcd03e190ba025fffde43f5"
     },
     "summary.json": {
-      "bytes": 154524,
-      "sha256": "f36b4bd87a4a88757ffc6d84f61beb42d451d7e64125943e84f5dc1cacd8024b"
+      "bytes": 154406,
+      "sha256": "ac3d5b1ce9e24185312a1b4ae5ab09485b50beb310154c78a77133c4cc3f6efa"
     }
   },
   "physical_bundles_committed": false,
-  "physical_run_directory_bytes": 710338674,
+  "physical_run_directory_bytes": 710337688,
   "reference_records_raw": {
-    "bytes": 4825120,
+    "bytes": 4825090,
     "name": "records.jsonl",
-    "sha256": "dcf14f30cf527ca37718333d3a219ed508a5242211359e030a268be876ce1940"
+    "sha256": "f196216a99bef2484fc6a2219846e8041c49f4f5330ac10f2a6b49db0b96ac6f"
   },
   "schema": "zaf-whole-batch-result-archive-v1",
   "source_run": "validated full run; physical bundle directory omitted"

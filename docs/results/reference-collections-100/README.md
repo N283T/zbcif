@@ -4,7 +4,7 @@ This directory preserves the machine-readable evidence for the whole-batch
 comparison summarized in
 [`../../reference-collection-comparison.md`](../../reference-collection-comparison.md).
 
-- zbcif commit: `ee17f7ec49c73c8eec06a438fe9bfd9c1f04b22e`
+- zbcif commit: `ab620a789b46c2c1e78e75ad2959444ebcf8fcf7`
 - zbcif worktree at run time: clean
 - deterministic seed: `0x5A46`
 - population: 100 NVIDIA AF2 heterodimers + 100 NVIDIA AF2 homodimers

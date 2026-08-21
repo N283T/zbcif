@@ -44,7 +44,7 @@
     "native_practical": "absolute native artifacts plus source-as-delivered fallback; no semantic equalization",
     "semantic_normalized": "independently decoded ordered atom identity and Cartesian coordinates; fidelity classes separate"
   },
-  "created_utc": "2026-08-21T22:04:02Z",
+  "created_utc": "2026-08-21T22:23:23Z",
   "populations": {
     "heterodimer": {
       "as_delivered_bytes": 3151678,
@@ -92,7 +92,7 @@
   "script_sha256": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43",
   "seed": 23110,
   "source_dirty": false,
-  "source_revision": "ee17f7ec49c73c8eec06a438fe9bfd9c1f04b22e",
+  "source_revision": "ab620a789b46c2c1e78e75ad2959444ebcf8fcf7",
   "versions": {
     "foldcomp": "foldcomp 1.0.0"
   }
