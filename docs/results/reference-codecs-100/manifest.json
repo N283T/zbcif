@@ -44,7 +44,7 @@
     "native_practical": "absolute native artifacts plus source-as-delivered fallback; no semantic equalization",
     "semantic_normalized": "independently decoded ordered atom identity and Cartesian coordinates; fidelity classes separate"
   },
-  "created_utc": "2026-08-21T14:08:44Z",
+  "created_utc": "2026-08-21T14:26:58Z",
   "populations": {
     "heterodimer": {
       "as_delivered_bytes": 3151678,
@@ -80,7 +80,7 @@
     },
     "rate_distortion_support": {
       "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-zaf-rate-distortion.py",
-      "sha256": "c1083c2c53e61f31e87d81b9233cd5641895a9a798b382ade581820e2f19f77e"
+      "sha256": "3e801813c1f018ca54944c15348b6fff9af32a77e1513b44989b329b714e2c3f"
     },
     "schema": {
       "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/docs/zaf-reference-comparison-v2.schema.json",
@@ -92,7 +92,7 @@
   "script_sha256": "6fb31596e8f59890b284569bc566797fc66baacdc30913e39d9d52e5560b60e7",
   "seed": 23110,
   "source_dirty": false,
-  "source_revision": "19f22097dbb145c0ccb1d5133fe7f0630419a5a6",
+  "source_revision": "20e2c2c27539f6d0c021a6e76cd2385e003f6404",
   "versions": {
     "foldcomp": "foldcomp 1.0.0"
   }

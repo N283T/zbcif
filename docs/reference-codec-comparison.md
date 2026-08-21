@@ -167,7 +167,7 @@ hashes are recorded in the manifest. PAE JSON files are never enumerated.
 
 ## Measured 100 + 100 result
 
-The first full harness run used commit `19f22097dbb145c0ccb1d5133fe7f0630419a5a6`
+The final full harness run used commit `20e2c2c27539f6d0c021a6e76cd2385e003f6404`
 with a clean zbcif worktree, 100 homodimers and 100 heterodimers. Its
 [manifest, summary, report, and compressed record stream](results/reference-codecs-100/README.md)
 are preserved in the repository, including external-repository dirty flags and
