@@ -71,7 +71,7 @@ Only complete fixed-population rows are rankable; fidelity classes are never mix
 
 | adapter | counted semantic representation | success/N | rankable | reason | native (B) | correction (B) | total (B) | exact records | atom-weighted RMSD (Å) | max axis (Å) | max distance (Å) |
 |---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| foldcomp_split_ab | two projected single-chain FCZ files + counted zstd order correction | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 312477 | 261094 | 573571 | 0 | 0.15797100546873638 | 1.107 | 1.1952062583504155 |
+| foldcomp_split_ab | two projected single-chain FCZ files + counted zstd order correction | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 283077 | 261094 | 544171 | 0 | 0.15797100546873638 | 1.107 | 1.1952062583504155 |
 | pic_lossy | PIC images + all decoder-required native sidecars | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 9723550 | 0 | 9723550 | 0 | 0.03543458998780692 | 0.115 | 0.13771710133458373 |
 
 ### homodimer — `bounded_grid_0.02`
@@ -122,5 +122,5 @@ Only complete fixed-population rows are rankable; fidelity classes are never mix
 
 | adapter | counted semantic representation | success/N | rankable | reason | native (B) | correction (B) | total (B) | exact records | atom-weighted RMSD (Å) | max axis (Å) | max distance (Å) |
 |---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| foldcomp_split_ab | two projected single-chain FCZ files + counted zstd order correction | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 965048 | 580078 | 1545126 | 0 | 0.21386973129085354 | 1.633 | 2.220805934790341 |
+| foldcomp_split_ab | two projected single-chain FCZ files + counted zstd order correction | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 936048 | 580078 | 1516126 | 0 | 0.21386973129085354 | 1.633 | 2.220805934790341 |
 | pic_lossy | PIC images + all decoder-required native sidecars | 100/100 | **NOT RANKED** | unbounded lossy results are rate-distortion points without a common error budget | 31400709 | 0 | 31400709 | 0 | 0.04154622770329204 | 0.166 | 0.21918941580286216 |

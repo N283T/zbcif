@@ -6,7 +6,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.0063438750221394
+        "whole_zstd_materialize_seconds": 0.006802416988648474
       },
       "bundle_id": "source_delivered:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -65,9 +65,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.006781000003684312,
-        "zstd19_seconds": 0.15526341600343585,
-        "zstd_test_seconds": 0.016411291959229857
+        "tar_seconds": 0.006768417020794004,
+        "zstd19_seconds": 0.16020462499000132,
+        "zstd_test_seconds": 0.015690291998907924
       },
       "validation": {
         "inventory_reopened": true,
@@ -82,7 +82,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.016467958979774266
+        "whole_zstd_materialize_seconds": 0.016567707993090153
       },
       "bundle_id": "source_plain_cif:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -141,9 +141,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.022171833959873766,
-        "zstd19_seconds": 3.424166290962603,
-        "zstd_test_seconds": 0.02657774998806417
+        "tar_seconds": 0.014868084050249308,
+        "zstd19_seconds": 3.4705789579893462,
+        "zstd_test_seconds": 0.02587658300762996
       },
       "validation": {
         "inventory_reopened": true,
@@ -158,7 +158,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.010580959031358361
+        "whole_zstd_materialize_seconds": 0.010660457948688418
       },
       "bundle_id": "source_coordinate_profile:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -224,9 +224,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.015746999997645617,
-        "zstd19_seconds": 1.2039156669634394,
-        "zstd_test_seconds": 0.021422167017590255
+        "tar_seconds": 0.00655058299889788,
+        "zstd19_seconds": 1.2198808750254102,
+        "zstd_test_seconds": 0.02012533403467387
       },
       "validation": {
         "inventory_reopened": true,
@@ -241,7 +241,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00626816600561142
+        "whole_zstd_materialize_seconds": 0.0064508329960517585
       },
       "bundle_id": "zaf_exact_minimal:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -307,9 +307,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.00422308302950114,
-        "zstd19_seconds": 0.06705470901215449,
-        "zstd_test_seconds": 0.01474125002278015
+        "tar_seconds": 0.004265583003871143,
+        "zstd19_seconds": 0.0669525419943966,
+        "zstd_test_seconds": 0.014701667008921504
       },
       "validation": {
         "inventory_reopened": true,
@@ -324,7 +324,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.0059762499877251685
+        "whole_zstd_materialize_seconds": 0.006261417001951486
       },
       "bundle_id": "zafq_grid_0.02:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -390,9 +390,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.004745249985717237,
-        "zstd19_seconds": 0.06635870900936425,
-        "zstd_test_seconds": 0.012003208044916391
+        "tar_seconds": 0.004421457997523248,
+        "zstd19_seconds": 0.06435379199683666,
+        "zstd_test_seconds": 0.0130363330245018
       },
       "validation": {
         "inventory_reopened": true,
@@ -407,7 +407,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00587170897051692
+        "whole_zstd_materialize_seconds": 0.005476041988003999
       },
       "bundle_id": "foldcomp_direct_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -449,9 +449,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.008300542016513646,
-        "zstd19_seconds": 0.04621091694571078,
-        "zstd_test_seconds": 0.006079833023250103
+        "tar_seconds": 0.00792858301429078,
+        "zstd19_seconds": 0.04538162500830367,
+        "zstd_test_seconds": 0.00927716598380357
       },
       "validation": {
         "inventory_reopened": true,
@@ -466,7 +466,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00815137499012053
+        "whole_zstd_materialize_seconds": 0.008052291988860816
       },
       "bundle_id": "foldcomp_semantic_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -514,16 +514,16 @@
         "outer": "zstd-1thread-19"
       },
       "logical": {
-        "record_artifact_bytes": 6587331,
-        "shared_or_index_bytes": 79650
+        "record_artifact_bytes": 6557931,
+        "shared_or_index_bytes": 79646
       },
       "physical": {
-        "raw_bundle_bytes": 6901760,
+        "raw_bundle_bytes": 6881280,
         "raw_bundle_path": "bundles/heterodimer/foldcomp_semantic_batch.tar",
-        "raw_bundle_sha256": "ad9833a083d49550edce0bf4294126af4b47bb7ff86dcfae90e31e9e5a256387",
-        "whole_zstd_bytes": 375644,
+        "raw_bundle_sha256": "0de83684476d8244e6343fa04512f6b0c92493cd2cafe31b6e7070f461247017",
+        "whole_zstd_bytes": 374388,
         "whole_zstd_path": "bundles/heterodimer/foldcomp_semantic_batch.tar.zst",
-        "whole_zstd_sha256": "e46bcde0baa2af5b4c144274f43af3f48a5ae4a3c55e90c74da114555e9f92c2"
+        "whole_zstd_sha256": "969c98d3595e0df07459ad2125834f97853b2d94131c6e12258946783208e634"
       },
       "record_count": 100,
       "representation": "foldcomp_semantic_batch",
@@ -533,9 +533,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.03024554200237617,
-        "zstd19_seconds": 0.7777730000088923,
-        "zstd_test_seconds": 0.01939279102953151
+        "tar_seconds": 0.02399383403826505,
+        "zstd19_seconds": 0.7677769579458982,
+        "zstd_test_seconds": 0.018152708013076335
       },
       "validation": {
         "inventory_reopened": true,
@@ -550,7 +550,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.010957124992273748
+        "whole_zstd_materialize_seconds": 0.011661958997137845
       },
       "bundle_id": "pic_native_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -592,9 +592,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.026375666027888656,
-        "zstd19_seconds": 2.0417150420253165,
-        "zstd_test_seconds": 0.013322999991942197
+        "tar_seconds": 0.017615333024878055,
+        "zstd19_seconds": 1.9962415409972891,
+        "zstd_test_seconds": 0.022689124976750463
       },
       "validation": {
         "inventory_reopened": true,
@@ -609,7 +609,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.011209916963707656
+        "whole_zstd_materialize_seconds": 0.011521374981384724
       },
       "bundle_id": "pic_semantic_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -676,9 +676,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.01786258298670873,
-        "zstd19_seconds": 1.950813332980033,
-        "zstd_test_seconds": 0.023332292039413005
+        "tar_seconds": 0.018217000004369766,
+        "zstd19_seconds": 1.9709704169654287,
+        "zstd_test_seconds": 0.022367249999661
       },
       "validation": {
         "inventory_reopened": true,
@@ -693,7 +693,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.011411832994781435
+        "whole_zstd_materialize_seconds": 0.005972125043626875
       },
       "bundle_id": "pdc_native_practical_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -735,9 +735,9 @@
         "fallback": 100
       },
       "timing": {
-        "tar_seconds": 0.00527975003933534,
-        "zstd19_seconds": 0.15221029100939631,
-        "zstd_test_seconds": 0.1626455410150811
+        "tar_seconds": 0.004985416948329657,
+        "zstd19_seconds": 0.15942808298859745,
+        "zstd_test_seconds": 0.014683749992400408
       },
       "validation": {
         "inventory_reopened": true,
@@ -752,7 +752,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.006164041988085955
+        "whole_zstd_materialize_seconds": 0.006560959038324654
       },
       "bundle_id": "protestar_native_practical_batch:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -794,9 +794,9 @@
         "fallback": 100
       },
       "timing": {
-        "tar_seconds": 0.009774499980267137,
-        "zstd19_seconds": 0.21454816701589152,
-        "zstd_test_seconds": 0.012485541985370219
+        "tar_seconds": 0.011867415974847972,
+        "zstd19_seconds": 0.15805633296258748,
+        "zstd_test_seconds": 0.012485292041674256
       },
       "validation": {
         "inventory_reopened": true,
@@ -811,7 +811,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008441624988336116
+        "whole_zstd_materialize_seconds": 0.007758332998491824
       },
       "bundle_id": "zaf_archive:heterodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -870,9 +870,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.006819707981776446,
-        "zstd19_seconds": 0.4074893330107443,
-        "zstd_test_seconds": 0.012574125023093075
+        "tar_seconds": 0.006637374986894429,
+        "zstd19_seconds": 0.4115037909941748,
+        "zstd_test_seconds": 0.010444166953675449
       },
       "validation": {
         "inventory_reopened": true,
@@ -887,7 +887,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.007642624957952648
+        "whole_zstd_materialize_seconds": 0.008148583001457155
       },
       "bundle_id": "source_delivered:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -946,9 +946,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.007738833024632186,
-        "zstd19_seconds": 0.6850495420512743,
-        "zstd_test_seconds": 0.008530374965630472
+        "tar_seconds": 0.007785499969031662,
+        "zstd19_seconds": 0.6864368750248104,
+        "zstd_test_seconds": 0.0189467910095118
       },
       "validation": {
         "inventory_reopened": true,
@@ -963,7 +963,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.04437133303144947
+        "whole_zstd_materialize_seconds": 0.04233649995876476
       },
       "bundle_id": "source_plain_cif:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1022,9 +1022,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.03893587499624118,
-        "zstd19_seconds": 17.637264250020962,
-        "zstd_test_seconds": 0.04671629099175334
+        "tar_seconds": 0.0394064579741098,
+        "zstd19_seconds": 17.76336295902729,
+        "zstd_test_seconds": 0.04860908299451694
       },
       "validation": {
         "inventory_reopened": true,
@@ -1039,7 +1039,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.023015334038063884
+        "whole_zstd_materialize_seconds": 0.023049083014484495
       },
       "bundle_id": "source_coordinate_profile:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1105,9 +1105,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.018198959005530924,
-        "zstd19_seconds": 6.984324374992866,
-        "zstd_test_seconds": 0.02416066697333008
+        "tar_seconds": 0.01526274997740984,
+        "zstd19_seconds": 6.3144626669818535,
+        "zstd_test_seconds": 0.03337195800850168
       },
       "validation": {
         "inventory_reopened": true,
@@ -1122,7 +1122,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008390959003008902
+        "whole_zstd_materialize_seconds": 0.008646917005535215
       },
       "bundle_id": "zaf_exact_minimal:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1188,9 +1188,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.005204749992117286,
-        "zstd19_seconds": 0.20901145797688514,
-        "zstd_test_seconds": 0.009702416020445526
+        "tar_seconds": 0.0050482500228099525,
+        "zstd19_seconds": 0.19350545800989494,
+        "zstd_test_seconds": 0.01669137499993667
       },
       "validation": {
         "inventory_reopened": true,
@@ -1205,7 +1205,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008482790959533304
+        "whole_zstd_materialize_seconds": 0.00775866600451991
       },
       "bundle_id": "zafq_grid_0.02:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1271,9 +1271,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.004763583012390882,
-        "zstd19_seconds": 0.1747017090092413,
-        "zstd_test_seconds": 0.018811749992892146
+        "tar_seconds": 0.004884707974269986,
+        "zstd19_seconds": 0.17779824999161065,
+        "zstd_test_seconds": 0.00946820800891146
       },
       "validation": {
         "inventory_reopened": true,
@@ -1288,7 +1288,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.006537666020449251
+        "whole_zstd_materialize_seconds": 0.006155540992040187
       },
       "bundle_id": "foldcomp_direct_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1330,9 +1330,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.0074639159720391035,
-        "zstd19_seconds": 0.08120579196838662,
-        "zstd_test_seconds": 0.01648300001397729
+        "tar_seconds": 0.007555541000328958,
+        "zstd19_seconds": 0.07995366596151143,
+        "zstd_test_seconds": 0.014798707969021052
       },
       "validation": {
         "inventory_reopened": true,
@@ -1347,7 +1347,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.01560745801543817
+        "whole_zstd_materialize_seconds": 0.015389917010907084
       },
       "bundle_id": "foldcomp_semantic_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1395,16 +1395,16 @@
         "outer": "zstd-1thread-19"
       },
       "logical": {
-        "record_artifact_bytes": 24120146,
-        "shared_or_index_bytes": 78954
+        "record_artifact_bytes": 24091146,
+        "shared_or_index_bytes": 78950
       },
       "physical": {
-        "raw_bundle_bytes": 24442880,
+        "raw_bundle_bytes": 24412160,
         "raw_bundle_path": "bundles/homodimer/foldcomp_semantic_batch.tar",
-        "raw_bundle_sha256": "59da4487866b8722a3b65a1408455a581b51f43f85fb554682f543d931da3016",
-        "whole_zstd_bytes": 1320198,
+        "raw_bundle_sha256": "c00646d56a13eb51be100797a47a9cdab094949e8c8b9ae89d4bbe6d16db0698",
+        "whole_zstd_bytes": 1326451,
         "whole_zstd_path": "bundles/homodimer/foldcomp_semantic_batch.tar.zst",
-        "whole_zstd_sha256": "4542372a5c8065a2c4c8dab05de6670172a951c8875fc92905678662146b5592"
+        "whole_zstd_sha256": "dbbb0818674d4ecd47640483d477695b47541348bca015c831f8f96fdd5488b2"
       },
       "record_count": 100,
       "representation": "foldcomp_semantic_batch",
@@ -1414,9 +1414,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.0346674169995822,
-        "zstd19_seconds": 5.187008375010919,
-        "zstd_test_seconds": 0.02650208305567503
+        "tar_seconds": 0.027775416965596378,
+        "zstd19_seconds": 5.132326916034799,
+        "zstd_test_seconds": 0.0201140419812873
       },
       "validation": {
         "inventory_reopened": true,
@@ -1431,7 +1431,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.03149029199266806
+        "whole_zstd_materialize_seconds": 0.02728266699705273
       },
       "bundle_id": "pic_native_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1473,9 +1473,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.03534358402248472,
-        "zstd19_seconds": 8.255703834001906,
-        "zstd_test_seconds": 0.030211334000341594
+        "tar_seconds": 0.03613495803438127,
+        "zstd19_seconds": 8.216683374950662,
+        "zstd_test_seconds": 0.036738457973115146
       },
       "validation": {
         "inventory_reopened": true,
@@ -1490,7 +1490,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.02647899999283254
+        "whole_zstd_materialize_seconds": 0.02671158401062712
       },
       "bundle_id": "pic_semantic_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1557,9 +1557,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.026299500023014843,
-        "zstd19_seconds": 8.751182374951895,
-        "zstd_test_seconds": 0.033404459012672305
+        "tar_seconds": 0.02791129203978926,
+        "zstd19_seconds": 8.784120207943488,
+        "zstd_test_seconds": 0.029775125032756478
       },
       "validation": {
         "inventory_reopened": true,
@@ -1574,7 +1574,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00839795800857246
+        "whole_zstd_materialize_seconds": 0.008031749981455505
       },
       "bundle_id": "pdc_native_practical_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1616,9 +1616,9 @@
         "fallback": 100
       },
       "timing": {
-        "tar_seconds": 0.007645500008948147,
-        "zstd19_seconds": 0.6964503329945728,
-        "zstd_test_seconds": 0.019692083005793393
+        "tar_seconds": 0.008556000015232712,
+        "zstd19_seconds": 0.6925529169966467,
+        "zstd_test_seconds": 0.01927558396710083
       },
       "validation": {
         "inventory_reopened": true,
@@ -1633,7 +1633,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008108499983791262
+        "whole_zstd_materialize_seconds": 0.008707540982868522
       },
       "bundle_id": "protestar_native_practical_batch:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1675,9 +1675,9 @@
         "fallback": 100
       },
       "timing": {
-        "tar_seconds": 0.008323042013216764,
-        "zstd19_seconds": 0.6777668329887092,
-        "zstd_test_seconds": 0.01725887501379475
+        "tar_seconds": 0.008176542003639042,
+        "zstd19_seconds": 0.6833160840324126,
+        "zstd_test_seconds": 0.018835082999430597
       },
       "validation": {
         "inventory_reopened": true,
@@ -1692,7 +1692,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.011852957948576659
+        "whole_zstd_materialize_seconds": 0.011736540996935219
       },
       "bundle_id": "zaf_archive:homodimer:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1751,9 +1751,9 @@
         "success": 100
       },
       "timing": {
-        "tar_seconds": 0.0082350829616189,
-        "zstd19_seconds": 0.6631513750180602,
-        "zstd_test_seconds": 0.018778250028844923
+        "tar_seconds": 0.008173124981112778,
+        "zstd19_seconds": 0.6421755829942413,
+        "zstd_test_seconds": 0.02150929201161489
       },
       "validation": {
         "inventory_reopened": true,
@@ -1768,7 +1768,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00888799998210743
+        "whole_zstd_materialize_seconds": 0.009144792042206973
       },
       "bundle_id": "source_delivered:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1827,9 +1827,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.014198707998730242,
-        "zstd19_seconds": 1.070060292026028,
-        "zstd_test_seconds": 0.016561541997361928
+        "tar_seconds": 0.013310709036886692,
+        "zstd19_seconds": 1.0394281669869088,
+        "zstd_test_seconds": 0.02016233402537182
       },
       "validation": {
         "inventory_reopened": true,
@@ -1843,12 +1843,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
-        "raw_extract_seconds_median": 0.0017646670166868716,
-        "raw_extract_seconds_p95": 0.0022400000016205013,
+        "raw_extract_seconds_median": 0.0019768544589169323,
+        "raw_extract_seconds_p95": 0.0026850830181501806,
         "requested_payload_bytes_median": 131639.5,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.05200633400818333
+        "whole_zstd_materialize_seconds": 0.057351291994564235
       },
       "bundle_id": "source_plain_cif:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1907,9 +1907,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.03210791700985283,
-        "zstd19_seconds": 21.118765374994837,
-        "zstd_test_seconds": 0.06270979199325666
+        "tar_seconds": 0.030652209010440856,
+        "zstd19_seconds": 21.671125291963108,
+        "zstd_test_seconds": 0.0633178330026567
       },
       "validation": {
         "inventory_reopened": true,
@@ -1924,7 +1924,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.027013792016077787
+        "whole_zstd_materialize_seconds": 0.028393416956532747
       },
       "bundle_id": "source_coordinate_profile:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -1990,9 +1990,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.023641042003873736,
-        "zstd19_seconds": 7.73731587495422,
-        "zstd_test_seconds": 0.04593825002666563
+        "tar_seconds": 0.018943708040751517,
+        "zstd19_seconds": 8.630631584033836,
+        "zstd_test_seconds": 0.03717095794854686
       },
       "validation": {
         "inventory_reopened": true,
@@ -2006,12 +2006,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
-        "raw_extract_seconds_median": 0.001776854507625103,
-        "raw_extract_seconds_p95": 0.001976833969820291,
+        "raw_extract_seconds_median": 0.0018234369927085936,
+        "raw_extract_seconds_p95": 0.002037332975305617,
         "requested_payload_bytes_median": 9319.5,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.009238958999048918
+        "whole_zstd_materialize_seconds": 0.00948949996381998
       },
       "bundle_id": "zaf_exact_minimal:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2077,9 +2077,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.013866916007827967,
-        "zstd19_seconds": 0.2892545419745147,
-        "zstd_test_seconds": 0.020242041966412216
+        "tar_seconds": 0.011064083024393767,
+        "zstd19_seconds": 0.31314654200104997,
+        "zstd_test_seconds": 0.020101333037018776
       },
       "validation": {
         "inventory_reopened": true,
@@ -2094,7 +2094,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008409125031903386
+        "whole_zstd_materialize_seconds": 0.009196416998747736
       },
       "bundle_id": "zafq_grid_0.02:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2160,9 +2160,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.010828916972968727,
-        "zstd19_seconds": 0.2628008750034496,
-        "zstd_test_seconds": 0.01456537505146116
+        "tar_seconds": 0.010731875023338944,
+        "zstd19_seconds": 0.2813481250195764,
+        "zstd_test_seconds": 0.018820749945007265
       },
       "validation": {
         "inventory_reopened": true,
@@ -2176,12 +2176,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
-        "raw_extract_seconds_median": 0.0032262919994536787,
-        "raw_extract_seconds_p95": 0.003471291041933,
+        "raw_extract_seconds_median": 0.0033704584930092096,
+        "raw_extract_seconds_p95": 0.003693833015859127,
         "requested_payload_bytes_median": 3206.0,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00700404099188745
+        "whole_zstd_materialize_seconds": 0.007623040990438312
       },
       "bundle_id": "foldcomp_direct_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2223,9 +2223,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.049506417009979486,
-        "zstd19_seconds": 0.13894991704728454,
-        "zstd_test_seconds": 0.008039749984163791
+        "tar_seconds": 0.046474833972752094,
+        "zstd19_seconds": 0.142674959031865,
+        "zstd_test_seconds": 0.008225833997130394
       },
       "validation": {
         "inventory_reopened": true,
@@ -2240,7 +2240,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.018914790998678654
+        "whole_zstd_materialize_seconds": 0.01691175001906231
       },
       "bundle_id": "foldcomp_semantic_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2288,16 +2288,16 @@
         "outer": "zstd-1thread-19"
       },
       "logical": {
-        "record_artifact_bytes": 30707477,
-        "shared_or_index_bytes": 158479
+        "record_artifact_bytes": 30649077,
+        "shared_or_index_bytes": 158471
       },
       "physical": {
-        "raw_bundle_bytes": 31334400,
+        "raw_bundle_bytes": 31283200,
         "raw_bundle_path": "bundles/combined/foldcomp_semantic_batch.tar",
-        "raw_bundle_sha256": "961a14008d967c44c983bda4a8b542dcb28ac7bb5ebf8bb792c5f5035526ffd0",
-        "whole_zstd_bytes": 1671820,
+        "raw_bundle_sha256": "817882dc36534c2fa41faa2c6a9ef89f172db30b65788caabc3897e4b050022b",
+        "whole_zstd_bytes": 1678556,
         "whole_zstd_path": "bundles/combined/foldcomp_semantic_batch.tar.zst",
-        "whole_zstd_sha256": "753d297c163a8dbb2f5b4f51e4742c41f29a18ffc0a58f79db72b27a7f6ab946"
+        "whole_zstd_sha256": "176106b9b280d7152438edccc1ddc9c82a076aa5a87c40b75830df799292c1be"
       },
       "record_count": 200,
       "representation": "foldcomp_semantic_batch",
@@ -2307,9 +2307,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.08508858300046995,
-        "zstd19_seconds": 5.725763165974058,
-        "zstd_test_seconds": 0.02320283296285197
+        "tar_seconds": 0.07853204198181629,
+        "zstd19_seconds": 6.284060959005728,
+        "zstd_test_seconds": 0.02429495903197676
       },
       "validation": {
         "inventory_reopened": true,
@@ -2323,12 +2323,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
-        "raw_extract_seconds_median": 0.0050102079985663295,
-        "raw_extract_seconds_p95": 0.005564625025726855,
+        "raw_extract_seconds_median": 0.004984646016964689,
+        "raw_extract_seconds_p95": 0.005472999997437,
         "requested_payload_bytes_median": 110716.0,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.03160849999403581
+        "whole_zstd_materialize_seconds": 0.03241791599430144
       },
       "bundle_id": "pic_native_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2370,9 +2370,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.11839429201791063,
-        "zstd19_seconds": 11.430093040980864,
-        "zstd_test_seconds": 0.038638792000710964
+        "tar_seconds": 0.08845108299283311,
+        "zstd19_seconds": 11.768954584025778,
+        "zstd_test_seconds": 0.040134624985512346
       },
       "validation": {
         "inventory_reopened": true,
@@ -2387,7 +2387,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.030745166004635394
+        "whole_zstd_materialize_seconds": 0.033482166996691376
       },
       "bundle_id": "pic_semantic_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2454,9 +2454,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.08547779201762751,
-        "zstd19_seconds": 11.154611917037982,
-        "zstd_test_seconds": 0.04199570894706994
+        "tar_seconds": 0.0881957919918932,
+        "zstd19_seconds": 12.021802209026646,
+        "zstd_test_seconds": 0.04026895895367488
       },
       "validation": {
         "inventory_reopened": true,
@@ -2471,7 +2471,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008494250010699034
+        "whole_zstd_materialize_seconds": 0.009193082980345935
       },
       "bundle_id": "pdc_native_practical_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2513,9 +2513,9 @@
         "fallback": 200
       },
       "timing": {
-        "tar_seconds": 0.017032750009093434,
-        "zstd19_seconds": 1.008973874966614,
-        "zstd_test_seconds": 0.015766625001560897
+        "tar_seconds": 0.014410083007533103,
+        "zstd19_seconds": 1.1211366250063293,
+        "zstd_test_seconds": 0.01872150000417605
       },
       "validation": {
         "inventory_reopened": true,
@@ -2530,7 +2530,7 @@
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008295667008496821
+        "whole_zstd_materialize_seconds": 0.008991749957203865
       },
       "bundle_id": "protestar_native_practical_batch:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2572,9 +2572,9 @@
         "fallback": 200
       },
       "timing": {
-        "tar_seconds": 0.015054041985422373,
-        "zstd19_seconds": 1.0191490420256741,
-        "zstd_test_seconds": 0.020691500045359135
+        "tar_seconds": 0.0146227499935776,
+        "zstd19_seconds": 1.109589874977246,
+        "zstd_test_seconds": 0.019388666027225554
       },
       "validation": {
         "inventory_reopened": true,
@@ -2588,12 +2588,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Python tarfile does not report physical archive bytes read",
         "raw_bundle_class": "scan_then_seek",
-        "raw_extract_seconds_median": 0.0017779585032258183,
-        "raw_extract_seconds_p95": 0.0019993329769931734,
+        "raw_extract_seconds_median": 0.0018729789881035686,
+        "raw_extract_seconds_p95": 0.0022653330233879387,
         "requested_payload_bytes_median": 71867.5,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.014052000013180077
+        "whole_zstd_materialize_seconds": 0.014989207964390516
       },
       "bundle_id": "zaf_archive:combined:canonical-tar-zstd19",
       "comparison_claims": {
@@ -2652,9 +2652,9 @@
         "success": 200
       },
       "timing": {
-        "tar_seconds": 0.016812250018119812,
-        "zstd19_seconds": 1.0739545000251383,
-        "zstd_test_seconds": 0.024622083001304418
+        "tar_seconds": 0.015554875019006431,
+        "zstd19_seconds": 1.1833446669625118,
+        "zstd_test_seconds": 0.02392495796084404
       },
       "validation": {
         "inventory_reopened": true,
@@ -2669,7 +2669,7 @@
         "bytes_read_unavailable_reason": "Foldcomp does not report database pages physically read",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.01822129200445488
+        "whole_zstd_materialize_seconds": 0.007264666957780719
       },
       "bundle_id": "foldcomp_native_database:heterodimer:native-db-zstd19",
       "comparison_claims": {
@@ -2744,11 +2744,11 @@
         "success": 100
       },
       "timing": {
-        "check_seconds": 0.013256584003102034,
-        "compress_seconds": 0.3184402500046417,
-        "deterministic_repeat_seconds": 0.16406204196391627,
-        "outer_materialize_seconds": 0.01822129200445488,
-        "outer_zstd19_seconds": 0.08375333296135068
+        "check_seconds": 0.008956292003858835,
+        "compress_seconds": 0.2096657910151407,
+        "deterministic_repeat_seconds": 0.0895873749977909,
+        "outer_materialize_seconds": 0.007264666957780719,
+        "outer_zstd19_seconds": 0.022868041007313877
       },
       "validation": {
         "database_entry_count": 200,
@@ -2768,7 +2768,7 @@
         "bytes_read_unavailable_reason": "Foldcomp does not report database pages physically read",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.013337417040020227
+        "whole_zstd_materialize_seconds": 0.014963041001465172
       },
       "bundle_id": "foldcomp_native_database:homodimer:native-db-zstd19",
       "comparison_claims": {
@@ -2843,11 +2843,11 @@
         "success": 100
       },
       "timing": {
-        "check_seconds": 0.016949750017374754,
-        "compress_seconds": 0.6868005000287667,
-        "deterministic_repeat_seconds": 0.26892841700464487,
-        "outer_materialize_seconds": 0.013337417040020227,
-        "outer_zstd19_seconds": 0.04933125001844019
+        "check_seconds": 0.009747499949298799,
+        "compress_seconds": 0.6596786669688299,
+        "deterministic_repeat_seconds": 0.2795784170157276,
+        "outer_materialize_seconds": 0.014963041001465172,
+        "outer_zstd19_seconds": 0.061516207992099226
       },
       "validation": {
         "database_entry_count": 200,
@@ -2866,12 +2866,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "Foldcomp does not report database pages physically read",
         "raw_bundle_class": "native_indexed",
-        "raw_extract_seconds_median": 0.009848312503891066,
-        "raw_extract_seconds_p95": 0.013920583005528897,
+        "raw_extract_seconds_median": 0.010648354480508715,
+        "raw_extract_seconds_p95": 0.015454958018381149,
         "requested_payload_bytes_median": 3206.0,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.016229125030804425
+        "whole_zstd_materialize_seconds": 0.013709042046684772
       },
       "bundle_id": "foldcomp_native_database:combined:native-db-zstd19",
       "comparison_claims": {
@@ -2952,11 +2952,11 @@
         "success": 200
       },
       "timing": {
-        "check_seconds": 0.01033254200592637,
-        "compress_seconds": 0.8451671249931678,
-        "deterministic_repeat_seconds": 0.34375808300683275,
-        "outer_materialize_seconds": 0.016229125030804425,
-        "outer_zstd19_seconds": 0.07819495798321441
+        "check_seconds": 0.010815792018547654,
+        "compress_seconds": 0.9707325409981422,
+        "deterministic_repeat_seconds": 0.36346324998885393,
+        "outer_materialize_seconds": 0.013709042046684772,
+        "outer_zstd19_seconds": 0.08725341700483114
       },
       "validation": {
         "access_sample_a_b_chain_identity_equal": true,
@@ -2977,7 +2977,7 @@
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.005625249992590398
+        "whole_zstd_materialize_seconds": 0.006070000003091991
       },
       "bundle_id": "zafc_minimal_auto:heterodimer:zafc:auto",
       "comparison_claims": {
@@ -3054,11 +3054,11 @@
         "success": 100
       },
       "timing": {
-        "outer_zstd19_seconds": 0.0345403749961406,
-        "outer_zstd_materialize_seconds": 0.005625249992590398,
-        "outer_zstd_test_seconds": 0.007287832966540009,
-        "pack_seconds": 0.03214441699674353,
-        "verify_full_seconds": 0.015819250023923814
+        "outer_zstd19_seconds": 0.039573916990775615,
+        "outer_zstd_materialize_seconds": 0.006070000003091991,
+        "outer_zstd_test_seconds": 0.0070057500270195305,
+        "pack_seconds": 0.03278429195052013,
+        "verify_full_seconds": 0.01666204200591892
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3076,7 +3076,7 @@
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.0065184999839402735
+        "whole_zstd_materialize_seconds": 0.006772875029128045
       },
       "bundle_id": "zafc_archive_auto:heterodimer:zafc:auto",
       "comparison_claims": {
@@ -3146,11 +3146,11 @@
         "success": 100
       },
       "timing": {
-        "outer_zstd19_seconds": 0.061953958007507026,
-        "outer_zstd_materialize_seconds": 0.0065184999839402735,
-        "outer_zstd_test_seconds": 0.014015000022482127,
-        "pack_seconds": 1.2020688750199042,
-        "verify_full_seconds": 0.704609582957346
+        "outer_zstd19_seconds": 0.07022400002460927,
+        "outer_zstd_materialize_seconds": 0.006772875029128045,
+        "outer_zstd_test_seconds": 0.012557625013869256,
+        "pack_seconds": 1.2488224580301903,
+        "verify_full_seconds": 0.7378689170000143
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3168,7 +3168,7 @@
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.00867904198821634
+        "whole_zstd_materialize_seconds": 0.009359708987176418
       },
       "bundle_id": "zafc_minimal_auto:homodimer:zafc:auto",
       "comparison_claims": {
@@ -3245,11 +3245,11 @@
         "success": 100
       },
       "timing": {
-        "outer_zstd19_seconds": 0.1570552500197664,
-        "outer_zstd_materialize_seconds": 0.00867904198821634,
-        "outer_zstd_test_seconds": 0.019379291974473745,
-        "pack_seconds": 0.10459533397806808,
-        "verify_full_seconds": 0.06386862497311085
+        "outer_zstd19_seconds": 0.17829879198689014,
+        "outer_zstd_materialize_seconds": 0.009359708987176418,
+        "outer_zstd_test_seconds": 0.017133499961346388,
+        "pack_seconds": 0.10417258302913979,
+        "verify_full_seconds": 0.06475900002988055
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3267,7 +3267,7 @@
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.008838500012643635
+        "whole_zstd_materialize_seconds": 0.009308584034442902
       },
       "bundle_id": "zafc_archive_auto:homodimer:zafc:auto",
       "comparison_claims": {
@@ -3337,11 +3337,11 @@
         "success": 100
       },
       "timing": {
-        "outer_zstd19_seconds": 0.2154534169822,
-        "outer_zstd_materialize_seconds": 0.008838500012643635,
-        "outer_zstd_test_seconds": 0.01734487502835691,
-        "pack_seconds": 3.7387686250149272,
-        "verify_full_seconds": 1.9649044580291957
+        "outer_zstd19_seconds": 0.2102871669922024,
+        "outer_zstd_materialize_seconds": 0.009308584034442902,
+        "outer_zstd_test_seconds": 0.01718725002137944,
+        "pack_seconds": 3.3650620000553317,
+        "verify_full_seconds": 1.9913914590142667
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3359,12 +3359,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
-        "raw_extract_seconds_median": 0.005876291514141485,
-        "raw_extract_seconds_p95": 0.008374666969757527,
+        "raw_extract_seconds_median": 0.005074520537164062,
+        "raw_extract_seconds_p95": 0.006004333030432463,
         "requested_payload_bytes_median": 9319.5,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.010369250026997179
+        "whole_zstd_materialize_seconds": 0.009146540949586779
       },
       "bundle_id": "zafc_minimal_auto:combined:zafc:auto",
       "comparison_claims": {
@@ -3447,11 +3447,11 @@
         "success": 200
       },
       "timing": {
-        "outer_zstd19_seconds": 0.22581420897040516,
-        "outer_zstd_materialize_seconds": 0.010369250026997179,
-        "outer_zstd_test_seconds": 0.015448499994818121,
-        "pack_seconds": 0.10053212498314679,
-        "verify_full_seconds": 0.06851541600190103
+        "outer_zstd19_seconds": 0.2225760419969447,
+        "outer_zstd_materialize_seconds": 0.009146540949586779,
+        "outer_zstd_test_seconds": 0.015994332963600755,
+        "pack_seconds": 0.09935525001492351,
+        "verify_full_seconds": 0.07145433302503079
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3469,12 +3469,12 @@
         "bytes_read_measurement": "unavailable",
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
-        "raw_extract_seconds_median": 0.013260000006994233,
-        "raw_extract_seconds_p95": 0.0422788750147447,
+        "raw_extract_seconds_median": 0.013384707999648526,
+        "raw_extract_seconds_p95": 0.042247458011843264,
         "requested_payload_bytes_median": 71867.5,
         "sample_records": 10,
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.010193207999691367
+        "whole_zstd_materialize_seconds": 0.010956625046674162
       },
       "bundle_id": "zafc_archive_auto:combined:zafc:auto",
       "comparison_claims": {
@@ -3550,11 +3550,11 @@
         "success": 200
       },
       "timing": {
-        "outer_zstd19_seconds": 0.31034749996615574,
-        "outer_zstd_materialize_seconds": 0.010193207999691367,
-        "outer_zstd_test_seconds": 0.019854791986290365,
-        "pack_seconds": 4.41877587500494,
-        "verify_full_seconds": 2.6391045000054874
+        "outer_zstd19_seconds": 0.31209291698178276,
+        "outer_zstd_materialize_seconds": 0.010956625046674162,
+        "outer_zstd_test_seconds": 0.02144308399874717,
+        "pack_seconds": 4.421809791994747,
+        "verify_full_seconds": 2.704358333023265
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3572,7 +3572,7 @@
         "bytes_read_unavailable_reason": "zaf-collect CLI does not expose physical positional-read byte counts",
         "raw_bundle_class": "native_indexed",
         "whole_zstd_class": "outer_stream_materialization_required",
-        "whole_zstd_materialize_seconds": 0.011957874987274408
+        "whole_zstd_materialize_seconds": 0.012189041008241475
       },
       "bundle_id": "zafc_archive_none:combined:zafc:none",
       "comparison_claims": {
@@ -3648,11 +3648,11 @@
         "success": 200
       },
       "timing": {
-        "outer_zstd19_seconds": 0.39119208400370553,
-        "outer_zstd_materialize_seconds": 0.011957874987274408,
-        "outer_zstd_test_seconds": 0.02303991699591279,
-        "pack_seconds": 2.7689719580230303,
-        "verify_full_seconds": 2.6440352089703083
+        "outer_zstd19_seconds": 0.3990332499961369,
+        "outer_zstd_materialize_seconds": 0.012189041008241475,
+        "outer_zstd_test_seconds": 0.020621500036213547,
+        "pack_seconds": 2.7906202920130454,
+        "verify_full_seconds": 2.6825984999886714
       },
       "validation": {
         "access_sample_semantic_equal": true,
@@ -3685,10 +3685,10 @@
     },
     "access_seed": 5916227,
     "archive_validation": {
-      "decode_seconds": 3.908742860192433,
-      "encode_seconds": 2.6772737896535546,
+      "decode_seconds": 3.8378102141432464,
+      "encode_seconds": 2.5924143330194056,
       "records": 200,
-      "semantic_compare_seconds": 36.91141612827778,
+      "semantic_compare_seconds": 37.13307741540484,
       "semantic_roundtrip_records": 200
     },
     "canonical_tar": {
@@ -3704,7 +3704,7 @@
       "native_practical": "absolute native artifacts plus counted source fallback; no semantic equalization",
       "semantic_normalized": "verified common semantics; incomplete and lossy-unbounded rows are not ranked"
     },
-    "created_utc": "2026-08-21T22:26:54Z",
+    "created_utc": "2026-08-21T22:45:09Z",
     "outer_compression": {
       "executable": "/opt/homebrew/Cellar/zstd/1.5.7_1/bin/zstd",
       "executable_sha256": "aff8169fb421bb925fb16c44a7e0143fa2c7a941dc45cce76b15062a2ce54917",
@@ -3732,7 +3732,7 @@
         "records": 100
       }
     },
-    "preparation_seconds": 715.6088690829929,
+    "preparation_seconds": 713.0600035829702,
     "reference_manifest": {
       "binaries": {
         "foldcomp": {
@@ -3779,7 +3779,7 @@
         "native_practical": "absolute native artifacts plus source-as-delivered fallback; no semantic equalization",
         "semantic_normalized": "independently decoded ordered atom identity and Cartesian coordinates; fidelity classes separate"
       },
-      "created_utc": "2026-08-21T22:23:23Z",
+      "created_utc": "2026-08-21T22:41:37Z",
       "populations": {
         "heterodimer": {
           "as_delivered_bytes": 3151678,
@@ -3811,7 +3811,7 @@
         },
         "foldcomp_adapter": {
           "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/foldcomp.py",
-          "sha256": "0d193783176da9fe2627763917e38ff8565f88f1eab1fc61333429fdcabaa57c"
+          "sha256": "02ad808bbd92052c5d559e6203c874b0beb27bb9928bb8d48dad75f2f0a11f1f"
         },
         "rate_distortion_support": {
           "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-zaf-rate-distortion.py",
@@ -3827,15 +3827,15 @@
       "script_sha256": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43",
       "seed": 23110,
       "source_dirty": false,
-      "source_revision": "ab620a789b46c2c1e78e75ad2959444ebcf8fcf7",
+      "source_revision": "6e75007431024efc09da9a45f019a07341b8040a",
       "versions": {
         "foldcomp": "foldcomp 1.0.0"
       }
     },
     "report_file": "report.md",
-    "report_sha256": "1c25af37fc90c6711607e8c2dbd91d22df5669be7bcd03e190ba025fffde43f5",
+    "report_sha256": "51302d365d11e58f601fada8675db0ae1eb10b70cbe3b333337910d2e6a2a6a0",
     "rows_file": "bundles.jsonl",
-    "rows_sha256": "17e105e6d6a77c59a69136148b1c8134b21dee8e1aad0e8b7ff610a31ae5f7dd",
+    "rows_sha256": "f0fd3eb65b02966286f55cb917c69175787c4a0d43bbb80f9e0e45f3b7cc2458",
     "sample_size_per_corpus": 100,
     "schema": "zaf-whole-batch-comparison-v1",
     "seed": 23110,
@@ -3848,8 +3848,8 @@
       "record_benchmark/benchmark": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43",
       "record_benchmark/bounded_subprocess_support": "814d515c05e861d2e899db32da12f9f015b8cfcafd1a2feb1eedad763aa91977",
       "record_benchmark/external_adapter": "7d16b30d8216181da1baca27a75a77693695a035fa2a91e9a2483e33f5adf749",
-      "record_benchmark/foldcomp_adapter": "0d193783176da9fe2627763917e38ff8565f88f1eab1fc61333429fdcabaa57c",
-      "record_benchmark/manifest.json": "0529c5502f4f8e1898da072140402c83d890beffc9ed5bdc1b49c0922bfefed4",
+      "record_benchmark/foldcomp_adapter": "02ad808bbd92052c5d559e6203c874b0beb27bb9928bb8d48dad75f2f0a11f1f",
+      "record_benchmark/manifest.json": "542d4c0e621ea0a3fced752988076df8217d54b9c7a4a5890536b2c2f84d6c9b",
       "record_benchmark/rate_distortion_support": "3e801813c1f018ca54944c15348b6fff9af32a77e1513b44989b329b714e2c3f",
       "record_benchmark/schema": "4f63b25d90e44f1e9996c6af20479c380e085e63dcf9f10c1ec35343c4d5c520",
       "zaf_whole_batch_comparison_v1.schema.json": "92040b7d003983cd6e6211749c5ed978d33679990336a1dbc54c198eebc9c995"

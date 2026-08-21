@@ -74,21 +74,21 @@ Headline sizes below are physical one-batch files, not sums of per-record packag
 | zaf_exact_minimal | exact | 200/200 | 3101706 | 0.0 | 0.0 | yes |
 | zafc_minimal_auto | exact | 200/200 | 3086515 | 0.0 | 0.0 | yes |
 | zafq_grid_0.02 | bounded_grid_0.02 | 200/200 | 2068725 | 0.0100544518371903 | 0.017320508075694813 | yes |
-| foldcomp_semantic_batch | lossy_unbounded | 200/200 | 1671820 | 0.20314144918794166 | 2.220805934790341 | **NOT RANKED**: unbounded lossy fidelity is not size-ranked |
+| foldcomp_semantic_batch | lossy_unbounded | 200/200 | 1678556 | 0.20314144918794166 | 2.220805934790341 | **NOT RANKED**: unbounded lossy fidelity is not size-ranked |
 | pic_semantic_batch | lossy_unbounded | 200/200 | 7668075 | 0.04030910680598946 | 0.21918941580286216 | **NOT RANKED**: unbounded lossy fidelity is not size-ranked |
 
 ## Access trade-off
 
 | representation | raw access | sampled records | median extract (s) | p95 extract (s) | physical bytes read |
 |---|---|---:|---:|---:|---|
-| source_plain_cif | scan_then_seek | 10 | 0.0017646670166868716 | 0.0022400000016205013 | unavailable |
-| zaf_exact_minimal | scan_then_seek | 10 | 0.001776854507625103 | 0.001976833969820291 | unavailable |
-| foldcomp_direct_batch | scan_then_seek | 10 | 0.0032262919994536787 | 0.003471291041933 | unavailable |
-| pic_native_batch | scan_then_seek | 10 | 0.0050102079985663295 | 0.005564625025726855 | unavailable |
-| zaf_archive | scan_then_seek | 10 | 0.0017779585032258183 | 0.0019993329769931734 | unavailable |
-| foldcomp_native_database | native_indexed | 10 | 0.009848312503891066 | 0.013920583005528897 | unavailable |
-| zafc_minimal_auto | native_indexed | 10 | 0.005876291514141485 | 0.008374666969757527 | unavailable |
-| zafc_archive_auto | native_indexed | 10 | 0.013260000006994233 | 0.0422788750147447 | unavailable |
+| source_plain_cif | scan_then_seek | 10 | 0.0019768544589169323 | 0.0026850830181501806 | unavailable |
+| zaf_exact_minimal | scan_then_seek | 10 | 0.0018234369927085936 | 0.002037332975305617 | unavailable |
+| foldcomp_direct_batch | scan_then_seek | 10 | 0.0033704584930092096 | 0.003693833015859127 | unavailable |
+| pic_native_batch | scan_then_seek | 10 | 0.004984646016964689 | 0.005472999997437 | unavailable |
+| zaf_archive | scan_then_seek | 10 | 0.0018729789881035686 | 0.0022653330233879387 | unavailable |
+| foldcomp_native_database | native_indexed | 10 | 0.010648354480508715 | 0.015454958018381149 | unavailable |
+| zafc_minimal_auto | native_indexed | 10 | 0.005074520537164062 | 0.006004333030432463 | unavailable |
+| zafc_archive_auto | native_indexed | 10 | 0.013384707999648526 | 0.042247458011843264 | unavailable |
 
 - Canonical `tar.zst` rows require whole-stream materialization before ordinary random extraction.
 - Raw tar rows are scan-then-seek, not natively indexed collections.

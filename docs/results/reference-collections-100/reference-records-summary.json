@@ -45,7 +45,7 @@
       "native_practical": "absolute native artifacts plus source-as-delivered fallback; no semantic equalization",
       "semantic_normalized": "independently decoded ordered atom identity and Cartesian coordinates; fidelity classes separate"
     },
-    "created_utc": "2026-08-21T22:23:23Z",
+    "created_utc": "2026-08-21T22:41:37Z",
     "populations": {
       "heterodimer": {
         "as_delivered_bytes": 3151678,
@@ -77,7 +77,7 @@
       },
       "foldcomp_adapter": {
         "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/foldcomp.py",
-        "sha256": "0d193783176da9fe2627763917e38ff8565f88f1eab1fc61333429fdcabaa57c"
+        "sha256": "02ad808bbd92052c5d559e6203c874b0beb27bb9928bb8d48dad75f2f0a11f1f"
       },
       "rate_distortion_support": {
         "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-zaf-rate-distortion.py",
@@ -93,7 +93,7 @@
     "script_sha256": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43",
     "seed": 23110,
     "source_dirty": false,
-    "source_revision": "ab620a789b46c2c1e78e75ad2959444ebcf8fcf7",
+    "source_revision": "6e75007431024efc09da9a45f019a07341b8040a",
     "versions": {
       "foldcomp": "foldcomp 1.0.0"
     }
@@ -366,10 +366,10 @@
         "max_distance_error_angstrom": 1.1952062583504155
       },
       "fidelity": "lossy_unbounded",
-      "native_component_bytes": 312477,
+      "native_component_bytes": 283077,
       "non_rankable_reason": "unbounded lossy results are rate-distortion points without a common error budget",
       "normalized_success_records": 100,
-      "normalized_total_bytes": 573571,
+      "normalized_total_bytes": 544171,
       "population_coverage_complete": true,
       "population_ordered_names_and_content_sha256": "4c08f135ac2df8912e3746cd47fc125e6f92de57c77e031d0600886bed17c9ab",
       "population_ordered_names_sha256": "a99ee93131197680964f55b0e39f0fc76c7125179e881536d62bb79f71bb9728",
@@ -389,10 +389,10 @@
         "max_distance_error_angstrom": 2.220805934790341
       },
       "fidelity": "lossy_unbounded",
-      "native_component_bytes": 965048,
+      "native_component_bytes": 936048,
       "non_rankable_reason": "unbounded lossy results are rate-distortion points without a common error budget",
       "normalized_success_records": 100,
-      "normalized_total_bytes": 1545126,
+      "normalized_total_bytes": 1516126,
       "population_coverage_complete": true,
       "population_ordered_names_and_content_sha256": "ab12369e40bde98788b03f8935766b9dd3facc6bdf35b98eb90a93050bcb5cfb",
       "population_ordered_names_sha256": "3979135c7d58f57bb1c49e279c59614bce2812b226d9d2256e50610a8b695c32",

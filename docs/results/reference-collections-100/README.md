@@ -4,7 +4,7 @@ This directory preserves the machine-readable evidence for the whole-batch
 comparison summarized in
 [`../../reference-collection-comparison.md`](../../reference-collection-comparison.md).
 
-- zbcif commit: `ab620a789b46c2c1e78e75ad2959444ebcf8fcf7`
+- zbcif commit: `6e75007431024efc09da9a45f019a07341b8040a`
 - zbcif worktree at run time: clean
 - deterministic seed: `0x5A46`
 - population: 100 NVIDIA AF2 heterodimers + 100 NVIDIA AF2 homodimers
@@ -27,7 +27,7 @@ compressed records.
 | exact minimal ZAFC | ordered identity + exact coordinates, native indexed | **3,392,039 B** | **3,086,515 B** |
 | ZAF-Q 0.02 Å | bounded grid | 2,693,120 B | 2,068,725 B |
 | Foldcomp native database | lossy native projection, native indexed | **1,238,927 B** | **1,097,261 B** |
-| Foldcomp semantic bundle | ordered identity correction, unbounded lossy coordinates | 31,334,400 B | 1,692,179 B |
+| Foldcomp semantic bundle | ordered identity correction, unbounded lossy coordinates | 31,334,400 B | 1,678,556 B |
 | PIC native bundle | lossy native output + all required sidecars | 41,799,680 B | 7,667,040 B |
 
 Both practical size and information-normalized conclusions matter:

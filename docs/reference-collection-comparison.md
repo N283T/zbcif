@@ -248,7 +248,7 @@ temporary workspace paths are not part of the portable result contract.
 
 ## Measured 100 + 100 result
 
-The final run used clean commit `ab620a789b46c2c1e78e75ad2959444ebcf8fcf7`,
+The final run used clean commit `6e75007431024efc09da9a45f019a07341b8040a`,
 100 NVIDIA AF2 heterodimers, and 100 NVIDIA AF2 homodimers. All 200 records
 completed for exact ZAF/ZAFC, ZAF-Q, Foldcomp, and PIC. PDC failed direct
 ModelCIF input and ProteStAr had no executable, so both practical rows used the
@@ -268,7 +268,7 @@ Combined physical whole-transfer sizes:
 | exact minimal ZAFC | ordered identity + exact coordinates; raw file is indexed | **3,086,515 B** |
 | ZAF-Q 0.02 Å | separately bounded grid | 2,068,725 B |
 | Foldcomp native database | native indexed, unbounded lossy | **1,097,261 B** |
-| Foldcomp semantic bundle | counted order correction, unbounded lossy | 1,692,179 B |
+| Foldcomp semantic bundle | counted order correction, unbounded lossy | 1,678,556 B |
 | PIC native bundle | all required artifacts, unbounded lossy | 7,667,040 B |
 
 The operational and semantic conclusions are intentionally both retained.
