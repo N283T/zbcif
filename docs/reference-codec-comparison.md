@@ -3,6 +3,11 @@
 ZAF development uses two complementary comparisons. Neither replaces the
 other, and results from the two tracks are never merged into one score.
 
+This document defines independently accessible per-record measurements. The
+separate [whole-batch contract](reference-collection-comparison.md) measures a
+fixed population as one transfer and includes native ZAFC/Foldcomp collections;
+it must not be approximated by adding per-record compressed sizes.
+
 The tracks also have independent status. A successful native encode belongs to
 Track A even when the decoded result cannot satisfy Track B's semantic target.
 Conversely, projection or correction work done only for Track B must not replace

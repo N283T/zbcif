@@ -16,6 +16,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Native dimer adapters that count Foldcomp A/B payloads and association data,
   all PIC sidecars, source fallback for failures, and explicit PDC direct-input
   crash/second-chain loss instead of excluding unsupported records.
+- Reproducible whole-batch comparison with deterministic canonical tar/zstd,
+  native ZAFC and Foldcomp database collections, fixed-population hashes,
+  hybrid per-record fallbacks, semantic fidelity claims, indexed-access
+  measurements, schema validation, and reopened inventory/hash checks.
 
 ### Performance
 

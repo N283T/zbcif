@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/N283T/zbcif/docs/zaf-whole-batch-comparison-v1.schema.json",
+  "title": "ZAF whole-batch reference-codec comparison v1",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/bundle" },
+    { "$ref": "#/$defs/summary" }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "population": {
+      "type": "object",
+      "required": [
+        "records",
+        "ordered_names_sha256",
+        "ordered_names_and_content_sha256"
+      ],
+      "properties": {
+        "records": { "type": "integer", "minimum": 1 },
+        "ordered_names_sha256": { "$ref": "#/$defs/sha256" },
+        "ordered_names_and_content_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": true
+    },
+    "statusCounts": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["success", "reject", "unsupported", "failed", "fallback"]
+      },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "trackAClaim": {
+      "type": "object",
+      "required": [
+        "included",
+        "semantic_scope",
+        "attempted_records",
+        "primary_statuses",
+        "primary_success_records",
+        "fallback_records",
+        "population_transfer_complete"
+      ],
+      "properties": {
+        "included": { "type": "boolean" },
+        "semantic_scope": { "type": "string", "minLength": 1 },
+        "attempted_records": { "type": "integer", "minimum": 1 },
+        "primary_statuses": { "$ref": "#/$defs/statusCounts" },
+        "primary_success_records": { "type": "integer", "minimum": 0 },
+        "fallback_records": { "type": "integer", "minimum": 0 },
+        "population_transfer_complete": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "distortion": {
+      "type": "object",
+      "required": [
+        "coordinate_exact_records",
+        "atom_weighted_rmsd_angstrom",
+        "max_axis_error_angstrom",
+        "max_distance_error_angstrom"
+      ],
+      "properties": {
+        "coordinate_exact_records": { "type": "integer", "minimum": 0 },
+        "atom_weighted_rmsd_angstrom": { "type": "number", "minimum": 0 },
+        "max_axis_error_angstrom": { "type": "number", "minimum": 0 },
+        "max_distance_error_angstrom": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "independentValidation": {
+      "type": "object",
+      "required": ["validator", "passed"],
+      "properties": {
+        "validator": { "type": "string", "minLength": 1 },
+        "passed": { "type": "boolean" },
+        "ordered_identity_equal": { "type": "boolean" },
+        "coordinates_decoded_from_counted_artifacts": { "type": "boolean" },
+        "counted_artifacts_self_contained": { "type": "boolean" },
+        "modelcif_semantics_equal": { "type": "boolean" },
+        "numeric_lexical_normalization_allowed": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "semanticClaim": {
+      "type": "object",
+      "required": [
+        "target_profile",
+        "fidelity",
+        "attempted_records",
+        "semantic_success_records",
+        "population_ordered_names_sha256",
+        "population_ordered_names_and_content_sha256",
+        "population_coverage_complete",
+        "rankable",
+        "independent_validation"
+      ],
+      "properties": {
+        "target_profile": {
+          "enum": ["modelcif_archive_semantic_v1", "ordered_atom_identity_cartesian_v1"]
+        },
+        "fidelity": { "type": "string", "minLength": 1 },
+        "attempted_records": { "type": "integer", "minimum": 1 },
+        "semantic_success_records": { "type": "integer", "minimum": 0 },
+        "population_ordered_names_sha256": { "$ref": "#/$defs/sha256" },
+        "population_ordered_names_and_content_sha256": { "$ref": "#/$defs/sha256" },
+        "population_coverage_complete": { "type": "boolean" },
+        "rankable": { "type": "boolean" },
+        "non_rankable_reason": { "type": "string", "minLength": 1 },
+        "distortion": { "$ref": "#/$defs/distortion" },
+        "independent_validation": { "$ref": "#/$defs/independentValidation" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "rankable": { "const": true } } },
+          "then": {
+            "properties": {
+              "population_coverage_complete": { "const": true },
+              "independent_validation": {
+                "properties": { "passed": { "const": true } }
+              }
+            }
+          },
+          "else": { "required": ["non_rankable_reason"] }
+        },
+        {
+          "if": { "properties": { "fidelity": { "const": "lossy_unbounded" } } },
+          "then": { "properties": { "rankable": { "const": false } } }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "claims": {
+      "type": "object",
+      "required": ["native_practical", "semantic_normalized"],
+      "properties": {
+        "native_practical": { "$ref": "#/$defs/trackAClaim" },
+        "semantic_normalized": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticClaim" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "logical": {
+      "type": "object",
+      "required": ["record_artifact_bytes", "shared_or_index_bytes"],
+      "properties": {
+        "record_artifact_bytes": { "type": "integer", "minimum": 0 },
+        "shared_or_index_bytes": { "type": "integer", "minimum": 0 },
+        "association_or_correction_bytes": { "type": "integer", "minimum": 0 },
+        "standalone_input_bytes": { "type": "integer", "minimum": 0 },
+        "template_count": { "type": ["integer", "null"], "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "physical": {
+      "type": "object",
+      "required": [
+        "whole_zstd_path",
+        "whole_zstd_bytes",
+        "whole_zstd_sha256"
+      ],
+      "properties": {
+        "raw_bundle_path": { "type": "string", "minLength": 1, "pattern": "^(?!/)" },
+        "raw_bundle_bytes": { "type": "integer", "minimum": 1 },
+        "raw_bundle_sha256": { "$ref": "#/$defs/sha256" },
+        "native_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["path", "bytes", "sha256"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1, "pattern": "^(?!/)" },
+              "bytes": { "type": "integer", "minimum": 1 },
+              "sha256": { "$ref": "#/$defs/sha256" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "native_artifacts_bytes": { "type": "integer", "minimum": 1 },
+        "transfer_bundle_path": { "type": "string", "minLength": 1, "pattern": "^(?!/)" },
+        "transfer_bundle_bytes": { "type": "integer", "minimum": 1 },
+        "transfer_bundle_sha256": { "$ref": "#/$defs/sha256" },
+        "whole_zstd_path": { "type": "string", "minLength": 1, "pattern": "^(?!/)" },
+        "whole_zstd_bytes": { "type": "integer", "minimum": 1 },
+        "whole_zstd_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "oneOf": [
+        { "required": ["raw_bundle_path", "raw_bundle_bytes", "raw_bundle_sha256"] },
+        { "required": ["native_artifacts", "native_artifacts_bytes"] }
+      ],
+      "additionalProperties": true
+    },
+    "access": {
+      "type": "object",
+      "required": [
+        "raw_bundle_class",
+        "whole_zstd_class",
+        "bytes_read_measurement"
+      ],
+      "properties": {
+        "raw_bundle_class": { "enum": ["native_indexed", "scan_then_seek"] },
+        "whole_zstd_class": { "const": "outer_stream_materialization_required" },
+        "sample_records": { "type": "integer", "minimum": 0 },
+        "raw_extract_seconds_median": { "type": "number", "minimum": 0 },
+        "raw_extract_seconds_p95": { "type": "number", "minimum": 0 },
+        "requested_payload_bytes_median": { "type": "number", "minimum": 0 },
+        "bytes_read_measurement": { "enum": ["measured", "unavailable"] },
+        "bytes_read_unavailable_reason": { "type": "string", "minLength": 1 },
+        "physical_bytes_read_median": { "type": "number", "minimum": 0 },
+        "physical_bytes_read_p95": { "type": "number", "minimum": 0 },
+        "access_amplification_median": { "type": "number", "minimum": 0 },
+        "whole_zstd_materialize_seconds": { "type": "number", "minimum": 0 }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["bytes_read_measurement"],
+            "properties": { "bytes_read_measurement": { "const": "measured" } }
+          },
+          "then": {
+            "required": [
+              "physical_bytes_read_median",
+              "physical_bytes_read_p95",
+              "access_amplification_median"
+            ]
+          },
+          "else": { "required": ["bytes_read_unavailable_reason"] }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "population_complete",
+        "inventory_reopened",
+        "outer_roundtrip_hash_equal"
+      ],
+      "properties": {
+        "population_complete": { "type": "boolean" },
+        "inventory_reopened": { "type": "boolean" },
+        "outer_roundtrip_hash_equal": { "type": "boolean" },
+        "zafc_verify_full": { "type": "boolean" },
+        "access_sample_semantic_equal": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "bundle": {
+      "type": "object",
+      "required": [
+        "schema",
+        "bundle_id",
+        "representation",
+        "scope",
+        "record_count",
+        "statuses",
+        "construction",
+        "logical",
+        "physical",
+        "access",
+        "validation",
+        "comparison_claims"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-whole-batch-comparison-v1" },
+        "bundle_id": { "type": "string", "minLength": 1 },
+        "representation": { "type": "string", "minLength": 1 },
+        "scope": { "enum": ["heterodimer", "homodimer", "combined"] },
+        "record_count": { "type": "integer", "minimum": 1 },
+        "statuses": { "$ref": "#/$defs/statusCounts" },
+        "construction": {
+          "type": "object",
+          "required": ["kind", "outer"],
+          "properties": {
+            "kind": { "enum": ["canonical_ustar", "native_zafc", "native_foldcomp_database"] },
+            "outer": { "const": "zstd-1thread-19" },
+            "batch_index": { "type": "string", "minLength": 1 },
+            "templates": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": true
+        },
+        "logical": { "$ref": "#/$defs/logical" },
+        "physical": { "$ref": "#/$defs/physical" },
+        "timing": { "type": "object" },
+        "access": { "$ref": "#/$defs/access" },
+        "validation": { "$ref": "#/$defs/validation" },
+        "comparison_claims": { "$ref": "#/$defs/claims" }
+      },
+      "additionalProperties": true
+    },
+    "manifest": {
+      "type": "object",
+      "required": [
+        "schema",
+        "created_utc",
+        "seed",
+        "access_seed",
+        "sample_size_per_corpus",
+        "populations",
+        "comparison_contract",
+        "canonical_tar",
+        "outer_compression",
+        "tools",
+        "support_files",
+        "rows_file",
+        "rows_sha256",
+        "report_file",
+        "report_sha256"
+      ],
+      "properties": {
+        "schema": { "const": "zaf-whole-batch-comparison-v1" },
+        "created_utc": { "type": "string", "minLength": 1 },
+        "seed": { "type": "integer" },
+        "access_seed": { "type": "integer" },
+        "access_record_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "sample_size_per_corpus": { "type": "integer", "minimum": 1 },
+        "populations": {
+          "type": "object",
+          "required": ["heterodimer", "homodimer", "combined"],
+          "properties": {
+            "heterodimer": { "$ref": "#/$defs/population" },
+            "homodimer": { "$ref": "#/$defs/population" },
+            "combined": { "$ref": "#/$defs/population" }
+          },
+          "additionalProperties": false
+        },
+        "comparison_contract": { "type": "object" },
+        "canonical_tar": { "type": "object" },
+        "outer_compression": {
+          "type": "object",
+          "required": ["executable", "version", "level", "workers"],
+          "properties": {
+            "executable": { "type": "string", "minLength": 1 },
+            "version": { "type": "string", "minLength": 1 },
+            "level": { "const": 19 },
+            "workers": { "const": 1 }
+          },
+          "additionalProperties": true
+        },
+        "tools": { "type": "object" },
+        "support_files": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/sha256" }
+        },
+        "rows_file": { "type": "string", "minLength": 1 },
+        "rows_sha256": { "$ref": "#/$defs/sha256" },
+        "report_file": { "type": "string", "minLength": 1 },
+        "report_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": true
+    },
+    "summary": {
+      "type": "object",
+      "required": ["schema", "manifest", "bundles"],
+      "properties": {
+        "schema": { "const": "zaf-whole-batch-comparison-v1" },
+        "manifest": { "$ref": "#/$defs/manifest" },
+        "bundles": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/bundle" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
