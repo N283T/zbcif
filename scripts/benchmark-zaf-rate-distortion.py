@@ -403,22 +403,27 @@ def run_measured(command: list[str], log_prefix: Path, timeout_seconds: float = 
     else:
         wrapped = command
     started = time.perf_counter()
-    timed_out = False
-    with stderr_path.open("wb") as stderr:
-        try:
-            result = subprocess.run(wrapped, stdout=subprocess.DEVNULL, stderr=stderr, timeout=timeout_seconds)
-            exit_code = result.returncode
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            exit_code = 124
-            stderr.write(f"\ncommand timed out after {timeout_seconds} seconds\n".encode())
+    result = run_bounded(
+        wrapped,
+        timeout_seconds=timeout_seconds,
+        stdout_limit=0,
+        stderr_limit=1 << 20,
+    )
+    stderr = bytearray(result.stderr)
+    if result.timed_out:
+        stderr.extend(f"\ncommand timed out after {timeout_seconds} seconds\n".encode())
+    if result.output_limit_exceeded:
+        stderr.extend(b"\ncommand diagnostic output limit exceeded\n")
+    stderr_path.write_bytes(stderr)
+    exit_code = 124 if result.timed_out else result.returncode
     elapsed = time.perf_counter() - started
     measured = parse_time_metrics(metrics_path, system)
     measured.update(
         {
             "wall_seconds": elapsed,
             "exit_code": exit_code,
-            "timed_out": timed_out,
+            "timed_out": result.timed_out,
+            "output_limit_exceeded": result.output_limit_exceeded,
             "command": command,
             "stderr": stderr_path.read_text(errors="replace")[-4096:],
         }
@@ -568,22 +573,24 @@ def run_zaf_record(
             "timing": {"encode": encode},
         }
     if step is not None:
-        inspect = subprocess.run(
+        inspect = run_bounded(
             [str(zbcif), "zafq-inspect", str(encoded)],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            timeout_seconds=60.0,
+            stdout_limit=1 << 20,
+            stderr_limit=1 << 20,
         )
-        if inspect.returncode != 0:
+        inspect_stdout = inspect.stdout.decode(errors="replace")
+        inspect_stderr = inspect.stderr.decode(errors="replace")
+        if inspect.timed_out or inspect.output_limit_exceeded or inspect.returncode != 0:
             return {
                 **base,
                 "status": "failed",
-                "reason": f"zafq-inspect failed: {inspect.stderr[-4096:]}",
+                "reason": f"zafq-inspect failed: {inspect_stderr[-4096:]}",
                 "timing": {"encode": encode},
             }
         prefix = "coordinate_step_angstrom:"
         actual_step_text = next(
-            (line.removeprefix(prefix).strip() for line in inspect.stdout.splitlines() if line.startswith(prefix)),
+            (line.removeprefix(prefix).strip() for line in inspect_stdout.splitlines() if line.startswith(prefix)),
             None,
         )
         try:

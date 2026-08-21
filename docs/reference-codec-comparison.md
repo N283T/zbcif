@@ -143,8 +143,10 @@ show normalized success over attempted records, native component bytes,
 correction bytes, normalized total bytes, atom-weighted RMSD, maximum component
 error, maximum atom displacement, and exact-coordinate record count. Non-rankable
 rows remain visible with their reason but have no rank, ratio, or relative-size
-claim. Track A and Track B rows are never combined into one leaderboard or
-chart.
+winner claim. Paired byte/error observations may describe a rate-distortion
+trade-off, but must not declare a size-only winner or saving percentage without
+a common error budget. Track A and Track B rows are never combined into one
+leaderboard or chart.
 
 ## Reproducible command
 
@@ -166,7 +168,10 @@ hashes are recorded in the manifest. PAE JSON files are never enumerated.
 ## Measured 100 + 100 result
 
 The first full harness run used commit `19f22097dbb145c0ccb1d5133fe7f0630419a5a6`
-with a clean worktree, 100 homodimers and 100 heterodimers. All 200 records
+with a clean zbcif worktree, 100 homodimers and 100 heterodimers. Its
+[manifest, summary, report, and compressed record stream](results/reference-codecs-100/README.md)
+are preserved in the repository, including external-repository dirty flags and
+all binary/script hashes. All 200 records
 completed for source, exact ZAF, ZAF-Q, Foldcomp, and PIC. PDC direct ModelCIF
 failed for all 200 records and therefore used the source fallback in Track A;
 its projected decode never preserved the complete ordered dimer. ProteStAr was
