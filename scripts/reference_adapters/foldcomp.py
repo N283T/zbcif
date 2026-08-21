@@ -200,7 +200,10 @@ def _pdb_decimal(value: Decimal, width: int, places: int, reason: str) -> str:
 
 
 def _write_chain_pdb(path: Path, atoms: list[Atom], source_chain: str) -> None:
-    rows: list[str] = []
+    # Foldcomp stores the input title (or, when absent, the complete input
+    # path) inside FCZ.  A temporary path would make otherwise identical
+    # semantic benchmark payloads and whole-batch sizes vary across runs.
+    rows: list[str] = [f"TITLE     ZAF-FOLDCOMP-CHAIN-{source_chain}\n"]
     for serial, atom in enumerate((atom for atom in atoms if atom.chain == source_chain), 1):
         try:
             sequence = int(atom.sequence)
