@@ -95,6 +95,9 @@ reported in [`docs/zafq-analysis.md`](docs/zafq-analysis.md). Native/practical
 absolute bytes and semantic-normalized comparisons with Foldcomp, PDC, PIC,
 and ProteStAr are deliberately reported as two complementary tracks in
 [`docs/reference-codec-comparison.md`](docs/reference-codec-comparison.md).
+Its deterministic 100+100 run reports both the much smaller but lossy
+Foldcomp practical payloads and the zero-error exact ZAF comparison, rather
+than collapsing unlike fidelity/metadata contracts into one leaderboard.
 Lossy encoding has no default step and requires the literal
 `--accept-coordinate-loss`; `.zaf` and the exact ZAF API are unchanged.
 The multi-codec product direction, reference implementations, candidate codec

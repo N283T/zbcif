@@ -163,6 +163,64 @@ Outputs are `manifest.json`, `records.jsonl`, `summary.json`, and `report.md`.
 The sample is deterministic under seed `0x5A46`; ordered sample name and content
 hashes are recorded in the manifest. PAE JSON files are never enumerated.
 
+## Measured 100 + 100 result
+
+The first full harness run used commit `19f22097dbb145c0ccb1d5133fe7f0630419a5a6`
+with a clean worktree, 100 homodimers and 100 heterodimers. All 200 records
+completed for source, exact ZAF, ZAF-Q, Foldcomp, and PIC. PDC direct ModelCIF
+failed for all 200 records and therefore used the source fallback in Track A;
+its projected decode never preserved the complete ordered dimer. ProteStAr was
+unsupported because no successfully built executable was available.
+
+Population hashes:
+
+| corpus | ordered names SHA-256 | ordered names + content SHA-256 |
+| --- | --- | --- |
+| heterodimer | `a99ee93131197680964f55b0e39f0fc76c7125179e881536d62bb79f71bb9728` | `4c08f135ac2df8912e3746cd47fc125e6f92de57c77e031d0600886bed17c9ab` |
+| homodimer | `3979135c7d58f57bb1c49e279c59614bce2812b226d9d2256e50610a8b695c32` | `ab12369e40bde98788b03f8935766b9dd3facc6bdf35b98eb90a93050bcb5cfb` |
+
+### Track A: practical absolute bytes
+
+These totals answer the operational transfer-size question without claiming
+equal retained information. `outer/fallback` is the sum of per-record zstd-19
+native packages, or the delivered `.cif.zst` for failed/unsupported records.
+
+| adapter | hetero success | hetero raw artifacts | hetero outer/fallback | homo success | homo raw artifacts | homo outer/fallback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| source `.cif.zst` | 100/100 | 3,151,678 | 3,151,678 | 100/100 | 9,547,933 | 9,547,933 |
+| exact minimal ZAF | 100/100 | 796,526 | 750,977 | 100/100 | 2,564,732 | 2,365,188 |
+| ZAF-Q 0.02 Å | 100/100 | 590,828 | 519,485 | 100/100 | 1,859,437 | 1,542,720 |
+| Foldcomp direct A/B + association | 100/100 | **301,377** | **298,944** | 100/100 | **954,348** | **881,357** |
+| PIC all required artifacts | 100/100 | 9,723,550 | 2,550,422 | 100/100 | 31,400,709 | 6,652,309 |
+| PDC direct + fallback | 0/100 | 3,151,678 | 3,151,678 | 0/100 | 9,547,933 | 9,547,933 |
+| ProteStAr + fallback | 0/100 | 3,151,678 | 3,151,678 | 0/100 | 9,547,933 | 9,547,933 |
+
+Thus Foldcomp is the smallest native practical transfer in this run—about
+9.5%/9.2% of delivered hetero/homodimer bytes after per-record outer
+compression—but that number accompanies substantial coordinate loss. Exact
+ZAF is about 23.8%/24.8% of delivered bytes after outer compression while
+preserving coordinates exactly. Both statements matter; neither substitutes
+for the other.
+
+### Track B: common ordered identity + Cartesian profile
+
+Exact and bounded-grid rows have complete fixed-population contracts. The two
+unbounded lossy codecs are shown as rate-distortion points and are not ranked.
+
+| adapter / fidelity | hetero success | hetero bytes | hetero RMSD / max atom error Å | homo success | homo bytes | homo RMSD / max atom error Å | rankable |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| source coordinate CIF / exact | 100/100 | 1,388,768 | 0 / 0 | 100/100 | 4,756,961 | 0 / 0 | yes |
+| minimal ZAF / exact | 100/100 | **796,526** | 0 / 0 | 100/100 | **2,564,732** | 0 / 0 | yes |
+| ZAF-Q / bounded 0.02 Å grid | 100/100 | 590,828 | 0.0100 / 0.0173 | 100/100 | 1,859,437 | 0.0101 / 0.0173 | yes, within its separate bounded class |
+| Foldcomp projection + counted correction / unbounded | 100/100 | 573,571 | 0.1580 / 1.1952 | 100/100 | 1,545,126 | 0.2139 / 2.2208 | **no** |
+| PIC all required artifacts / unbounded | 100/100 | 9,723,550 | 0.0354 / 0.1377 | 100/100 | 31,400,709 | 0.0415 / 0.2192 | **no** |
+
+Within the exact class, minimal ZAF is 42.65% smaller than the zstd-19
+coordinate-profile CIF for heterodimers and 46.08% smaller for homodimers.
+Foldcomp uses far fewer bytes than PIC in the unbounded class, while PIC has
+substantially lower measured coordinate error; without a shared error budget,
+declaring either the fair winner would hide that trade-off.
+
 ## Current adapter boundary
 
 | Adapter | Dimer behavior |

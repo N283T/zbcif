@@ -17,6 +17,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   all PIC sidecars, source fallback for failures, and explicit PDC direct-input
   crash/second-chain loss instead of excluding unsupported records.
 
+### Performance
+
+- On deterministic 100-homodimer and 100-heterodimer samples, Foldcomp was the
+  smallest practical transfer at 9.2%/9.5% of delivered source bytes but had
+  atom-weighted RMSD 0.214/0.158 Å. Exact minimal ZAF used 24.8%/23.8% after
+  outer compression with zero coordinate error. In the exact semantic profile,
+  ZAF was 46.08%/42.65% smaller than coordinate-profile CIF. PIC had lower
+  lossy RMSD than Foldcomp but much larger required artifacts; unbounded lossy
+  rows are reported as non-ranked rate-distortion points.
+
 ## [0.4.0-alpha.1] - 2026-08-21
 
 ### Added
