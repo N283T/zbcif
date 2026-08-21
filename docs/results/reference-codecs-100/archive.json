@@ -1,0 +1,37 @@
+{
+  "schema": "zaf-reference-result-archive-v1",
+  "raw_records": {
+    "name": "records.jsonl",
+    "bytes": 4824772,
+    "sha256": "5f03e79963ab33ff3e1202495e976dbea9f558daeebc913161be8b26feeac94d"
+  },
+  "compressed_records": {
+    "name": "records.jsonl.zst",
+    "bytes": 264835,
+    "sha256": "fa418aecc45f851bfc310aa3b876743e3291d80d9bc64faebad1cd91fa043bc2",
+    "codec": "zstd-19"
+  },
+  "environment": {
+    "platform": "macOS-26.5.2-arm64; Darwin 25.5.0",
+    "uv": {
+      "path": "/Users/nagaet/.nix-profile/bin/uv",
+      "version": "0.11.7",
+      "sha256": "94efea7eb612bd50591a8347ba7d284380b22854f9cd439b3ef6c97e1f4d73b6"
+    },
+    "zstd": {
+      "path": "/opt/homebrew/bin/zstd",
+      "version": "1.5.7",
+      "sha256": "aff8169fb421bb925fb16c44a7e0143fa2c7a941dc45cce76b15062a2ce54917"
+    },
+    "benchmark_python": {
+      "version": "3.13.5",
+      "numpy": "2.5.2",
+      "jsonschema": "4.25.1"
+    },
+    "pic_python": {
+      "version": "3.12.11",
+      "numpy": "2.3.2",
+      "pillow": "11.3.0"
+    }
+  }
+}

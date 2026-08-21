@@ -15,6 +15,11 @@ dirty flags. The PDC source reports dirty only because the locally built `pdc`
 and `pdd` binaries were untracked in that checkout; their exact executable
 hashes are also recorded in the manifest.
 
+`archive.json` bridges the manifest's raw `records.jsonl` name to the committed
+compressed stream and records its raw/compressed hashes and sizes. It also
+records the zstd, uv, Python, NumPy, jsonschema, and Pillow runtime identities
+used by the run.
+
 `records.jsonl.zst` is the zstd-19-compressed form of the manifest's
 `records.jsonl`. Recover it with:
 
@@ -26,6 +31,7 @@ Artifact SHA-256 values:
 
 | file | SHA-256 |
 | --- | --- |
+| `archive.json` | `2f4ccdc6eb15913bc1e8654ec9ff6652a8dd4fa6aa7572382616b4ce95e4feb2` |
 | `manifest.json` | `27fb9231d8c120d9821b5fa0488339020554c0f53a55cfd17d93c7e42c9e08b1` |
 | `records.jsonl.zst` | `fa418aecc45f851bfc310aa3b876743e3291d80d9bc64faebad1cd91fa043bc2` |
 | `report.md` | `6c16d035bf93c40cbfde0b30c9c56e0be7851ad6c86da3d6516e26eea0127752` |

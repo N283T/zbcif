@@ -171,7 +171,8 @@ The final full harness run used commit `20e2c2c27539f6d0c021a6e76cd2385e003f6404
 with a clean zbcif worktree, 100 homodimers and 100 heterodimers. Its
 [manifest, summary, report, and compressed record stream](results/reference-codecs-100/README.md)
 are preserved in the repository, including external-repository dirty flags and
-all binary/script hashes. All 200 records
+all codec binary and benchmark/support script hashes. The archive metadata also
+records zstd, uv, Python, NumPy, jsonschema, and Pillow versions. All 200 records
 completed for source, exact ZAF, ZAF-Q, Foldcomp, and PIC. PDC direct ModelCIF
 failed for all 200 records and therefore used the source fallback in Track A;
 its projected decode never preserved the complete ordered dimer. ProteStAr was
