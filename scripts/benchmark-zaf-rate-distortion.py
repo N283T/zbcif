@@ -32,10 +32,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from bounded_subprocess import run_bounded
 
 
 SCHEMA = "zaf-rate-distortion-v1"
 DEFAULT_SEED = 0x5A46
+MAX_SOURCE_BYTES = 1 << 29
 DEFAULT_STEPS = ("0.01", "0.02", "0.05", "0.1")
 INTERFACE_CUTOFF_ANGSTROM = 8.0
 
@@ -74,19 +76,21 @@ def sample_content_hashes(paths: list[Path]) -> tuple[dict[Path, str], str]:
 
 
 def read_source(path: Path) -> bytes:
-    if path.suffix == ".zst":
-        return subprocess.run(
-            ["zstd", "-q", "-d", "-c", str(path)],
-            check=True,
-            stdout=subprocess.PIPE,
-        ).stdout
-    if path.suffix == ".gz":
-        return subprocess.run(
-            ["gzip", "-d", "-c", str(path)],
-            check=True,
-            stdout=subprocess.PIPE,
-        ).stdout
-    return path.read_bytes()
+    if path.suffix in {".zst", ".gz"}:
+        command = ["zstd", "-q", "-d", "-c", str(path)] if path.suffix == ".zst" else ["gzip", "-d", "-c", str(path)]
+        result = run_bounded(command, timeout_seconds=300.0, stdout_limit=MAX_SOURCE_BYTES + 1, stderr_limit=4096)
+        if result.output_limit_exceeded or len(result.stdout) > MAX_SOURCE_BYTES:
+            raise ValueError("source_decompressed_size_limit_exceeded")
+        if result.timed_out:
+            raise ValueError("source_decompression_timeout")
+        if result.returncode != 0:
+            raise ValueError("source_decompression_failed")
+        return result.stdout
+    with path.open("rb") as stream:
+        value = stream.read(MAX_SOURCE_BYTES + 1)
+    if len(value) > MAX_SOURCE_BYTES:
+        raise ValueError("source_size_limit_exceeded")
+    return value
 
 
 def parse_atom_site(path: Path) -> AtomTable:
@@ -386,7 +390,7 @@ def parse_time_metrics(path: Path, system: str) -> dict[str, Any]:
     return {"max_rss_bytes": rss, "measurement_log": text.strip()}
 
 
-def run_measured(command: list[str], log_prefix: Path) -> dict[str, Any]:
+def run_measured(command: list[str], log_prefix: Path, timeout_seconds: float = 300.0) -> dict[str, Any]:
     system = platform.system()
     time_binary = Path("/usr/bin/time")
     metrics_path = log_prefix.with_suffix(".time.txt")
@@ -399,14 +403,22 @@ def run_measured(command: list[str], log_prefix: Path) -> dict[str, Any]:
     else:
         wrapped = command
     started = time.perf_counter()
+    timed_out = False
     with stderr_path.open("wb") as stderr:
-        result = subprocess.run(wrapped, stdout=subprocess.DEVNULL, stderr=stderr)
+        try:
+            result = subprocess.run(wrapped, stdout=subprocess.DEVNULL, stderr=stderr, timeout=timeout_seconds)
+            exit_code = result.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            exit_code = 124
+            stderr.write(f"\ncommand timed out after {timeout_seconds} seconds\n".encode())
     elapsed = time.perf_counter() - started
     measured = parse_time_metrics(metrics_path, system)
     measured.update(
         {
             "wall_seconds": elapsed,
-            "exit_code": result.returncode,
+            "exit_code": exit_code,
+            "timed_out": timed_out,
             "command": command,
             "stderr": stderr_path.read_text(errors="replace")[-4096:],
         }

@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- Two-track Foldcomp/PDC/PIC/ProteStAr comparison harness: native/practical
+  absolute transfer bytes are reported without semantic equalization, while a
+  separate independently decoded table compares common atom identity and
+  coordinate semantics.
+- Native dimer adapters that count Foldcomp A/B payloads and association data,
+  all PIC sidecars, source fallback for failures, and explicit PDC direct-input
+  crash/second-chain loss instead of excluding unsupported records.
+
 ## [0.4.0-alpha.1] - 2026-08-21
 
 ### Added
