@@ -107,6 +107,53 @@ def artifact_file(path: Path, role: str, *, name: str | None = None) -> dict[str
     }
 
 
+def preserve_artifacts(
+    artifact_root: Path | None,
+    track: str,
+    adapter: str,
+    corpus: str,
+    source: Path,
+    paths: list[Path],
+) -> None:
+    if artifact_root is None:
+        return
+    destination = artifact_root / track / adapter / corpus / source.name
+    destination.mkdir(parents=True, exist_ok=False)
+    seen: set[str] = set()
+    for path in paths:
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"staged artifact is not a regular file: {path}")
+        if path.name in seen:
+            raise ValueError(f"duplicate staged artifact basename: {path.name}")
+        seen.add(path.name)
+        copied = destination / path.name
+        shutil.copyfile(path, copied)
+        if copied.stat().st_size != path.stat().st_size or RATE.sha256_file(copied) != RATE.sha256_file(path):
+            raise ValueError(f"staged artifact copy mismatch: {path}")
+
+
+def external_payload_paths(raw: dict[str, Any], payload: dict[str, Any], workspace: Path) -> list[Path]:
+    raw_workspace_value = raw.get("workspace")
+    if not isinstance(raw_workspace_value, str):
+        raise ValueError("external adapter workspace is missing")
+    raw_workspace = Path(raw_workspace_value).resolve(strict=True)
+    workspace_root = workspace.resolve(strict=True)
+    if not raw_workspace.is_relative_to(workspace_root):
+        raise ValueError("external adapter workspace escaped the requested root")
+    paths: list[Path] = []
+    for item in payload["files"]:
+        name = item["name"]
+        if Path(name).name != name:
+            raise ValueError("external adapter artifact name is not a basename")
+        path = raw_workspace / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"external adapter artifact is not a regular file: {name}")
+        if path.stat().st_size != item["bytes"] or RATE.sha256_file(path) != item["sha256"]:
+            raise ValueError(f"external adapter artifact inventory mismatch: {name}")
+        paths.append(path)
+    return paths
+
+
 def association_bytes(value: dict[str, Any]) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
@@ -215,6 +262,7 @@ def zaf_record(
     source_spatial: Any,
     corpus: str,
     workspace: Path,
+    artifact_root: Path | None,
     *,
     quantized: bool,
 ) -> dict[str, Any]:
@@ -260,10 +308,12 @@ def zaf_record(
         "independent_validation": independent_validation("zbcif zafq-decode" if quantized else "zbcif zaf-decode"),
         "counted_artifacts": [artifact_file(encoded, "native_component")],
     }
+    preserve_artifacts(artifact_root, "native", adapter, corpus, source, [encoded])
+    preserve_artifacts(artifact_root, "semantic", adapter, corpus, source, [encoded])
     return finalize_record(record)
 
 
-def foldcomp_record(binary: Path | None, source: Path, source_table: Any, source_spatial: Any, corpus: str, workspace: Path) -> dict[str, Any]:
+def foldcomp_record(binary: Path | None, source: Path, source_table: Any, source_spatial: Any, corpus: str, workspace: Path, artifact_root: Path | None) -> dict[str, Any]:
     del source_spatial  # The normalized profile deliberately excludes entity/contact metadata.
     adapter = "foldcomp_split_ab"
     record = base_record(adapter, corpus, source)
@@ -329,6 +379,7 @@ def foldcomp_record(binary: Path | None, source: Path, source_table: Any, source
                 "foldcomp_version": version,
             },
         )
+        preserve_artifacts(artifact_root, "native", adapter, corpus, source, [*direct_fczs, association_path])
     except (FOLDCOMP.AdapterError, OSError, ValueError, subprocess.SubprocessError) as error:
         record.update(primary_status="failed", reason=str(error))
 
@@ -395,6 +446,7 @@ def foldcomp_record(binary: Path | None, source: Path, source_table: Any, source
             "bytes": correction_size,
             "sha256": RATE.sha256_file(compressed_correction),
         }
+        preserve_artifacts(artifact_root, "semantic", adapter, corpus, source, [*counted_fczs, counted_correction])
     except (FOLDCOMP.AdapterError, OSError, ValueError, subprocess.SubprocessError) as error:
         record["semantic_normalized"] = {
             "target_profile": "ordered_atom_identity_cartesian_v1",
@@ -410,6 +462,7 @@ def external_adapter_record(
     source: Path,
     corpus: str,
     workspace: Path,
+    artifact_root: Path | None,
     *,
     pdc: Path | None,
     pdd: Path | None,
@@ -523,6 +576,14 @@ def external_adapter_record(
                 for item in payload["files"]
             ],
         }
+        preserve_artifacts(
+            artifact_root,
+            "native",
+            adapter_name,
+            corpus,
+            source,
+            external_payload_paths(raw, payload, workspace),
+        )
 
     # Track B may use PDC's explicitly labelled atom_site projection, but it
     # must independently preserve the ordered structure keys.
@@ -555,6 +616,14 @@ def external_adapter_record(
                 for item in payload["files"]
             ],
         }
+        preserve_artifacts(
+            artifact_root,
+            "semantic",
+            adapter_name,
+            corpus,
+            source,
+            external_payload_paths(raw, payload, workspace),
+        )
     else:
         record["semantic_normalized"] = {
             "target_profile": "ordered_atom_identity_cartesian_v1",
@@ -588,7 +657,7 @@ def write_coordinate_profile(source_table: Any, output: Path) -> None:
     output.write_text("\n".join(lines) + "\n")
 
 
-def source_record(source: Path, corpus: str, source_table: Any, workspace: Path) -> dict[str, Any]:
+def source_record(source: Path, corpus: str, source_table: Any, workspace: Path, artifact_root: Path | None) -> dict[str, Any]:
     record = base_record("source_cif_zst", corpus, source)
     size = source.stat().st_size
     profile = workspace / f"{corpus}-{source.name}.ordered-atom-coordinate.cif"
@@ -596,6 +665,8 @@ def source_record(source: Path, corpus: str, source_table: Any, workspace: Path)
     profile_zstd = profile.with_suffix(profile.suffix + ".zst")
     profile_size = zstd19_size(profile, profile_zstd)
     profile_metrics = structure_coordinate_distortion(source_table, RATE.parse_atom_site(profile_zstd))
+    preserve_artifacts(artifact_root, "native", "source_cif_zst", corpus, source, [source])
+    preserve_artifacts(artifact_root, "semantic", "source_cif_zst", corpus, source, [profile_zstd])
     record.update(
         primary_status="success",
         native_artifacts={
@@ -953,6 +1024,7 @@ def main() -> None:
     parser.add_argument("--sample-size", type=int, default=100)
     parser.add_argument("--seed", type=lambda value: int(value, 0), default=DEFAULT_SEED)
     parser.add_argument("--output-directory", type=Path, default=Path("results/reference-codecs"))
+    parser.add_argument("--artifact-directory", type=Path)
     args = parser.parse_args()
     if args.sample_size <= 0:
         parser.error("--sample-size must be positive")
@@ -975,19 +1047,24 @@ def main() -> None:
     if output.exists() and any(output.iterdir()):
         raise FileExistsError(f"refusing nonempty output directory: {output}")
     output.mkdir(parents=True, exist_ok=True)
+    artifact_root = args.artifact_directory.resolve() if args.artifact_directory is not None else None
+    if artifact_root is not None:
+        if artifact_root.exists() and any(artifact_root.iterdir()):
+            raise FileExistsError(f"refusing nonempty artifact directory: {artifact_root}")
+        artifact_root.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="zaf-reference-comparison-") as temporary:
         workspace = Path(temporary)
         for number, (corpus, source) in enumerate(paths, 1):
             source_table = RATE.parse_atom_site(source)
             source_spatial = RATE.interface_sets(source_table, RATE.INTERFACE_CUTOFF_ANGSTROM)
-            records.append(source_record(source, corpus, source_table, workspace))
-            records.append(zaf_record(zbcif, source, source_table, source_spatial, corpus, workspace, quantized=False))
-            records.append(zaf_record(zbcif, source, source_table, source_spatial, corpus, workspace, quantized=True))
-            records.append(foldcomp_record(binaries["foldcomp"], source, source_table, source_spatial, corpus, workspace))
-            records.append(external_adapter_record("pdc", "lossless", source, corpus, workspace / "external", pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
-            records.append(external_adapter_record("pic", "lossy", source, corpus, workspace / "external", pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
-            records.append(external_adapter_record("protestar", "lossless", source, corpus, workspace / "external", pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
+            records.append(source_record(source, corpus, source_table, workspace, artifact_root))
+            records.append(zaf_record(zbcif, source, source_table, source_spatial, corpus, workspace, artifact_root, quantized=False))
+            records.append(zaf_record(zbcif, source, source_table, source_spatial, corpus, workspace, artifact_root, quantized=True))
+            records.append(foldcomp_record(binaries["foldcomp"], source, source_table, source_spatial, corpus, workspace, artifact_root))
+            records.append(external_adapter_record("pdc", "lossless", source, corpus, workspace / "external", artifact_root, pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
+            records.append(external_adapter_record("pic", "lossy", source, corpus, workspace / "external", artifact_root, pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
+            records.append(external_adapter_record("protestar", "lossless", source, corpus, workspace / "external", artifact_root, pdc=binaries["pdc"], pdd=binaries["pdd"], protestar=binaries["protestar"]))
             if number % 10 == 0:
                 print(f"processed {number}/{len(paths)}", file=sys.stderr)
     validate_records(records)
