@@ -842,8 +842,8 @@ def foldcomp_native_database(
             "lookup_each_dimer_twice": True,
             "payload_hashes_match_direct_fcz_in_a_then_b_order": True,
             "dimer_entries_adjacent": True,
-            "access_sample_a_b_chain_identity_equal": True,
             "deterministic_repeat_byte_identical": True,
+            **({"access_sample_a_b_chain_identity_equal": True} if access_keys else {}),
         },
     }
 
