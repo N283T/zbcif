@@ -66,6 +66,7 @@ zig build run -- zaf-collect verify --full batch.zafc
 scripts/benchmark-zaf-collection.sh archive-zaf-directory
 scripts/benchmark-zaf-dimer-predictors.sh homodimer-directory heterodimer-directory
 scripts/benchmark-zaf-rate-distortion.sh homodimer-directory heterodimer-directory
+scripts/benchmark-reference-collections.sh homodimer-directory heterodimer-directory output-directory workspace-directory
 ```
 
 See [`docs/design.md`](docs/design.md) for the initial losslessness and layering
@@ -98,6 +99,10 @@ and ProteStAr are deliberately reported as two complementary tracks in
 Its deterministic 100+100 run reports both the much smaller but lossy
 Foldcomp practical payloads and the zero-error exact ZAF comparison, rather
 than collapsing unlike fidelity/metadata contracts into one leaderboard.
+The complementary [whole-batch comparison](docs/reference-collection-comparison.md)
+packages the same fixed 100+100 population once, measures native ZAFC and
+Foldcomp database collections, and reports absolute transfer size together
+with the same information/error distinctions.
 Lossy encoding has no default step and requires the literal
 `--accept-coordinate-loss`; `.zaf` and the exact ZAF API are unchanged.
 The multi-codec product direction, reference implementations, candidate codec

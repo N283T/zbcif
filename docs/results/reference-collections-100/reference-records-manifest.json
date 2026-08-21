@@ -1,0 +1,99 @@
+{
+  "binaries": {
+    "foldcomp": {
+      "path": "/private/tmp/zaf-foldcomp-build2/foldcomp",
+      "sha256": "cacf381c1d1c7e5c4d76493c7652e56cf1c777a3497909130db53f4b470a0b80"
+    },
+    "pdc": {
+      "path": "/private/tmp/zaf-reference-bin/pdc",
+      "sha256": "3099e72fd5c90a328286ed9deb4ebcf37c6c5fcce4ad2e59452ef65e081c3740"
+    },
+    "pdd": {
+      "path": "/private/tmp/zaf-reference-bin/pdd",
+      "sha256": "bd4747973771a33ee70aff95863c537ef42dbd42724a853f813928bba753a8cb"
+    },
+    "protestar": null,
+    "zbcif": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/zig-out/bin/zbcif",
+      "sha256": "9a6da9fcec9f622272ab5af3d02b3d401de838e0fc89795c7125226cb6cc8be8"
+    }
+  },
+  "codec_sources": {
+    "foldcomp": {
+      "dirty": false,
+      "path": "/Users/nagaet/ghq/github.com/steineggerlab/foldcomp",
+      "revision": "fde8aacce30597d6df5a6e2faf8f9504a516336f"
+    },
+    "pdc": {
+      "dirty": true,
+      "path": "/Users/nagaet/ghq/github.com/kad-ecoli/pdc",
+      "revision": "c49393d8b9b9476454cf0f662f349930e635ea4a"
+    },
+    "pic": {
+      "dirty": false,
+      "path": "/Users/nagaet/ghq/github.com/lukestaniscia/PIC",
+      "revision": "fbfc6ffd62eaed86b66e3d997d43eb19e1ffe283"
+    },
+    "protestar": {
+      "dirty": false,
+      "path": "/Users/nagaet/ghq/github.com/refresh-bio/protestar",
+      "revision": "6e5a50e7318944c41e8115d1816c943020d82c4e"
+    }
+  },
+  "comparison_contract": {
+    "native_practical": "absolute native artifacts plus source-as-delivered fallback; no semantic equalization",
+    "semantic_normalized": "independently decoded ordered atom identity and Cartesian coordinates; fidelity classes separate"
+  },
+  "created_utc": "2026-08-21T21:39:49Z",
+  "populations": {
+    "heterodimer": {
+      "as_delivered_bytes": 3151678,
+      "ordered_names_and_content_sha256": "4c08f135ac2df8912e3746cd47fc125e6f92de57c77e031d0600886bed17c9ab",
+      "ordered_names_sha256": "a99ee93131197680964f55b0e39f0fc76c7125179e881536d62bb79f71bb9728",
+      "records": 100
+    },
+    "homodimer": {
+      "as_delivered_bytes": 9547933,
+      "ordered_names_and_content_sha256": "ab12369e40bde98788b03f8935766b9dd3facc6bdf35b98eb90a93050bcb5cfb",
+      "ordered_names_sha256": "3979135c7d58f57bb1c49e279c59614bce2812b226d9d2256e50610a8b695c32",
+      "records": 100
+    }
+  },
+  "records_file": "records.jsonl",
+  "report_file": "report.md",
+  "reproducibility_files": {
+    "benchmark": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-reference-codecs.py",
+      "sha256": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43"
+    },
+    "bounded_subprocess_support": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/bounded_subprocess.py",
+      "sha256": "814d515c05e861d2e899db32da12f9f015b8cfcafd1a2feb1eedad763aa91977"
+    },
+    "external_adapter": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/pdc_pic.py",
+      "sha256": "7d16b30d8216181da1baca27a75a77693695a035fa2a91e9a2483e33f5adf749"
+    },
+    "foldcomp_adapter": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/foldcomp.py",
+      "sha256": "0d193783176da9fe2627763917e38ff8565f88f1eab1fc61333429fdcabaa57c"
+    },
+    "rate_distortion_support": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-zaf-rate-distortion.py",
+      "sha256": "3e801813c1f018ca54944c15348b6fff9af32a77e1513b44989b329b714e2c3f"
+    },
+    "schema": {
+      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/docs/zaf-reference-comparison-v2.schema.json",
+      "sha256": "4f63b25d90e44f1e9996c6af20479c380e085e63dcf9f10c1ec35343c4d5c520"
+    }
+  },
+  "sample_size_per_corpus": 100,
+  "schema": "zaf-reference-comparison-v2",
+  "script_sha256": "0a36329ef7fbc44f1136b7f226d1686e62a38bc257b78b38aa226a58b7f15a43",
+  "seed": 23110,
+  "source_dirty": false,
+  "source_revision": "fce715d241d8dc0aed6deb2dff3798176c047d51",
+  "versions": {
+    "foldcomp": "foldcomp 1.0.0"
+  }
+}

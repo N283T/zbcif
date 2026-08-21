@@ -639,10 +639,12 @@ def foldcomp_native_database(
     cursor = 0
     payload = database.read_bytes()
     payload_sha_by_name: dict[str, list[str]] = defaultdict(list)
+    entry_keys_by_name: dict[str, list[int]] = defaultdict(list)
     for (key, offset, length), (lookup_key, name) in zip(index_rows, lookup_rows, strict=True):
         if key != lookup_key or offset != cursor or length <= 0 or offset + length > len(payload):
             raise ValueError(f"invalid Foldcomp database payload bounds: {scope}/{key}")
         payload_sha_by_name[name].append(hashlib.sha256(payload[offset : offset + length]).hexdigest())
+        entry_keys_by_name[name].append(key)
         cursor += length
     if cursor != len(payload):
         raise ValueError(f"trailing Foldcomp database payload: {scope}")
@@ -655,9 +657,12 @@ def foldcomp_native_database(
         direct = [direct_directory / "native-outputA.fcz", direct_directory / "native-outputB.fcz"]
         if any(not path.is_file() for path in direct):
             raise ValueError(f"missing staged direct FCZ for database validation: {source_key}")
-        expected_hashes = sorted(sha256_file(path) for path in direct)
-        if sorted(payload_sha_by_name.get(lookup_id, [])) != expected_hashes:
-            raise ValueError(f"Foldcomp database payload differs from direct A/B FCZ: {source_key}")
+        expected_hashes = [sha256_file(path) for path in direct]
+        if payload_sha_by_name.get(lookup_id, []) != expected_hashes:
+            raise ValueError(f"Foldcomp database payload does not preserve direct A-then-B FCZ order: {source_key}")
+        entry_keys = entry_keys_by_name.get(lookup_id, [])
+        if len(entry_keys) != 2 or entry_keys[1] != entry_keys[0] + 1:
+            raise ValueError(f"Foldcomp database dimer entries are not an adjacent A/B pair: {source_key}")
 
     check_seconds, _, _ = run_checked(
         [str(foldcomp), "check", "-t", "1", str(database)],
@@ -744,15 +749,31 @@ def foldcomp_native_database(
             if lookup_id is None:
                 raise ValueError(f"Foldcomp database access key missing: {source_key}")
             id_list = access_root / f"{number}.ids"
-            id_list.write_text(f"{lookup_id}\n")
+            entry_keys = entry_keys_by_name[lookup_id]
+            id_list.write_text("".join(f"{key}\n" for key in entry_keys))
             destination = access_root / f"{number}.out"
             elapsed, _, _ = run_checked(
-                [str(foldcomp), "decompress", "-t", "1", "--id-list", str(id_list), str(database), str(destination)],
+                [
+                    str(foldcomp),
+                    "decompress",
+                    "-t",
+                    "1",
+                    "--id-list",
+                    str(id_list),
+                    "--id-mode",
+                    "0",
+                    str(database),
+                    str(destination),
+                ],
                 timeout_seconds=300.0,
             )
-            decoded = destination / f"{lookup_id}.pdb"
-            if not decoded.is_file() or decoded.stat().st_size == 0:
-                raise ValueError(f"Foldcomp database random access emitted no decoded structure: {source_key}")
+            for entry_key, expected_chain in zip(entry_keys, ("A", "B"), strict=True):
+                decoded = destination / f"{entry_key}.pdb"
+                if not decoded.is_file() or decoded.stat().st_size == 0:
+                    raise ValueError(f"Foldcomp database key access emitted no decoded chain: {source_key}/{entry_key}")
+                atom_lines = [line for line in decoded.read_text().splitlines() if line.startswith(("ATOM  ", "HETATM"))]
+                if not atom_lines or {line[21:22] for line in atom_lines} != {expected_chain}:
+                    raise ValueError(f"Foldcomp database key access changed A/B chain identity: {source_key}/{entry_key}")
             timings.append(elapsed)
             requested.append(sum(index_rows[key][2] for key, name in lookup_rows if name == lookup_id))
         access.update(
@@ -819,7 +840,9 @@ def foldcomp_native_database(
             "foldcomp_check_full": True,
             "database_entry_count": expected_entries,
             "lookup_each_dimer_twice": True,
-            "payload_hashes_match_direct_fcz": True,
+            "payload_hashes_match_direct_fcz_in_a_then_b_order": True,
+            "dimer_entries_adjacent": True,
+            "access_sample_a_b_chain_identity_equal": True,
             "deterministic_repeat_byte_identical": True,
         },
     }
@@ -1157,6 +1180,11 @@ def attach_comparison_claims(
         adapter = native_adapters.get(representation)
         claim_adapter = adapter or semantic_specs.get(representation, ("source_cif_zst", "", ""))[0]
         native = native_claim(records, claim_adapter, scope, included=adapter is not None)
+        if representation == "foldcomp_native_database":
+            native["semantic_scope"] = (
+                "two ordered single-chain FCZ entries per AF2 dimer; A/B association is encoded by adjacent "
+                "database keys and duplicate lookup ID, with no per-record sidecar"
+            )
         semantic: list[dict[str, Any]] = []
         if representation in semantic_specs:
             semantic_adapter, fidelity, validator = semantic_specs[representation]
@@ -1379,12 +1407,19 @@ def render_report(rows: list[dict[str, Any]], manifest: dict[str, Any]) -> str:
         )
     lines.extend([
         "",
+        "## Reproducibility",
+        "",
+        f"- zstd: `{manifest['outer_compression']['version']}`; level 19; one worker.",
+        f"- zbcif SHA-256: `{manifest['tools']['zbcif']['sha256']}`.",
+        f"- reference codec versions: `{json.dumps(manifest['tools'].get('reference_versions', {}), sort_keys=True)}`.",
+        "- canonical tar: POSIX USTAR; one batch index; bytewise member order; mode 0644; uid/gid/mtime zero.",
+        "",
         "Headline sizes below are physical one-batch files, not sums of per-record packages.",
         "",
         "## Native/practical whole-batch transfer",
         "",
-        "| representation | success/fallback | record artifacts (B) | shared/index (B) | native/raw batch (B) | whole zstd-19 (B) | raw / outer access |",
-        "|---|---:|---:|---:|---:|---:|---|",
+        "| representation | native semantic scope | success/fallback | record artifacts (B) | shared/index (B) | native/raw batch (B) | whole zstd-19 (B) | raw / outer access |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
     ])
     native_names = (
         "source_delivered",
@@ -1405,12 +1440,34 @@ def render_report(rows: list[dict[str, Any]], manifest: dict[str, Any]) -> str:
         row = matches[0]
         native = row["comparison_claims"]["native_practical"]
         lines.append(
-            f"| {name} | {native['primary_success_records']}/{native['fallback_records']} | "
+            f"| {name} | {native['semantic_scope']} | {native['primary_success_records']}/{native['fallback_records']} | "
             f"{row['logical']['record_artifact_bytes']} | {row['logical']['shared_or_index_bytes']} | "
             f"{row['physical'].get('native_artifacts_bytes', row['physical'].get('raw_bundle_bytes'))} | "
             f"{row['physical']['whole_zstd_bytes']} | "
             f"{row['access']['raw_bundle_class']} / {row['access']['whole_zstd_class']} |"
         )
+    lines.extend(
+        [
+            "",
+            "### Per-corpus native/practical diagnostics",
+            "",
+            "| scope | representation | success/fallback | native/raw batch (B) | whole zstd-19 (B) |",
+            "|---|---|---:|---:|---:|",
+        ]
+    )
+    for scope in ("heterodimer", "homodimer"):
+        scoped = [row for row in rows if row["scope"] == scope]
+        for name in native_names:
+            matches = [row for row in scoped if row["representation"] == name]
+            if not matches:
+                continue
+            row = matches[0]
+            native = row["comparison_claims"]["native_practical"]
+            lines.append(
+                f"| {scope} | {name} | {native['primary_success_records']}/{native['fallback_records']} | "
+                f"{row['physical'].get('native_artifacts_bytes', row['physical'].get('raw_bundle_bytes'))} | "
+                f"{row['physical']['whole_zstd_bytes']} |"
+            )
     lines.extend(
         [
             "",
@@ -1492,6 +1549,14 @@ def render_report(rows: list[dict[str, Any]], manifest: dict[str, Any]) -> str:
             "- Raw ZAFC rows use the footer/index and support direct per-record extraction.",
             "- Outer `.zafc.zst` is a transfer-only reference and loses direct random access until materialized.",
             "- Physical bytes read are explicitly unavailable where the codec/tool does not expose them; extracted payload bytes are not mislabeled as I/O.",
+            "",
+            "## Validation and fallback notes",
+            "",
+            f"- {len(rows)} bundle rows passed JSON Schema, fixed-population, arithmetic, reopened-inventory, and outer round-trip hash validation.",
+            "- Foldcomp native databases passed full check, deterministic repeat, ordered A-then-B payload identity, adjacent-key association, and sampled key-based A/B decode validation.",
+            "- ZAFC rows passed full verification and sampled exact-ID semantic extraction.",
+            "- PDC and ProteStAr failures are visible as counted source fallbacks; fallback does not imply semantic codec success.",
+            "- Archive exactness is semantic rather than byte identity; atom_site numeric lexical normalization is explicitly allowed.",
             "",
         ]
     )

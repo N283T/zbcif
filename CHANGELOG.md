@@ -23,6 +23,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Performance
 
+- On the same deterministic 100 + 100 population packaged as one batch,
+  Foldcomp's native indexed database was the smallest absolute transfer at
+  1,097,261 bytes but remained unbounded-lossy. Exact minimal ZAFC used
+  3,086,515 bytes (46.18% below coordinate-profile CIF), while full-ModelCIF
+  semantic archive ZAF used 3,575,024 bytes. Raw archive ZAFC used 4,402,040
+  bytes and traded the extra size for native indexed access.
 - On deterministic 100-homodimer and 100-heterodimer samples, Foldcomp was the
   smallest practical transfer at 9.2%/9.5% of delivered source bytes but had
   atom-weighted RMSD 0.214/0.158 Å. Exact minimal ZAF used 24.8%/23.8% after

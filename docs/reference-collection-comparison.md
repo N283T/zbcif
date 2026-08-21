@@ -245,3 +245,38 @@ The manifest records the SHA-256 of the collection benchmark, record benchmark,
 `bounded_subprocess.py`, `compare_cif.py`, zbcif binary, all external codec
 binaries, Python executable/version, and zstd executable/version. Absolute
 temporary workspace paths are not part of the portable result contract.
+
+## Measured 100 + 100 result
+
+The final run used clean commit `fce715d241d8dc0aed6deb2dff3798176c047d51`,
+100 NVIDIA AF2 heterodimers, and 100 NVIDIA AF2 homodimers. All 200 records
+completed for exact ZAF/ZAFC, ZAF-Q, Foldcomp, and PIC. PDC failed direct
+ModelCIF input and ProteStAr had no executable, so both practical rows used the
+explicit source fallback for all 200 records. The complete
+[manifest, validated rows, report, and underlying record evidence](results/reference-collections-100/README.md)
+are preserved in the repository.
+
+Combined physical whole-transfer sizes:
+
+| representation | information/error contract | whole batch zstd-19 |
+|---|---|---:|
+| delivered `.cif.zst` batch | full ModelCIF | 12,638,449 B |
+| plain CIF batch | full ModelCIF | 8,650,958 B |
+| archive ZAF tar | ModelCIF semantic exact | **3,575,024 B** |
+| archive ZAFC auto | ModelCIF semantic exact; raw file is indexed | 4,065,858 B |
+| exact minimal ZAF tar | ordered identity + exact coordinates | 3,101,706 B |
+| exact minimal ZAFC | ordered identity + exact coordinates; raw file is indexed | **3,086,515 B** |
+| ZAF-Q 0.02 Å | separately bounded grid | 2,068,725 B |
+| Foldcomp native database | native indexed, unbounded lossy | **1,097,261 B** |
+| Foldcomp semantic bundle | counted order correction, unbounded lossy | 1,692,179 B |
+| PIC native bundle | all required artifacts, unbounded lossy | 7,667,040 B |
+
+The operational and semantic conclusions are intentionally both retained.
+Foldcomp's native database is the smallest absolute batch at 8.68% of the
+delivered-source transfer, but its combined measured RMSD is 0.2031 Å and its
+maximum atom error is 2.2208 Å. In the exact coordinate class, minimal ZAFC is
+46.18% smaller than the exact coordinate-profile CIF batch with zero coordinate
+error. ZAF-Q is 32.98% smaller again under its separate 0.02 Å bounded-grid
+contract. For full ModelCIF semantic retention, archive ZAF tar.zst is the
+smallest transfer, while raw archive ZAFC trades a larger 4,402,040-byte file
+for native indexed access.

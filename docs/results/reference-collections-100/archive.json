@@ -1,0 +1,49 @@
+{
+  "files": {
+    "README.md": {
+      "bytes": 3916,
+      "sha256": "9d2792b3b33ec39a0ae5fdd73417b88e8770d37b8accfd3977b78b27255398bc"
+    },
+    "bundles.jsonl": {
+      "bytes": 110908,
+      "sha256": "6ed04f7fd505825b06e8130de7015012f791894634d40b703be79e8cb0e7123d"
+    },
+    "manifest.json": {
+      "bytes": 10152,
+      "sha256": "0a0bbd468474adc391188340607c5a00c40a1515bd6627734c04cbe659554138"
+    },
+    "reference-records-manifest.json": {
+      "bytes": 4037,
+      "sha256": "4ea59b039979ed9c1d179e78c05136de8cb10f360b3903f4c9b186a53b33e1e0"
+    },
+    "reference-records-report.md": {
+      "bytes": 10965,
+      "sha256": "6c16d035bf93c40cbfde0b30c9c56e0be7851ad6c86da3d6516e26eea0127752"
+    },
+    "reference-records-summary.json": {
+      "bytes": 27076,
+      "sha256": "bd444de8b6a365bf6c82ad30afae4594c20c7f9048e6aab2bb02206b1ca4f8b0"
+    },
+    "reference-records.jsonl.zst": {
+      "bytes": 263718,
+      "sha256": "92eb56bff597292ef7a8903b67f0b47c7569dba66d547e6b77657bea4380db43"
+    },
+    "report.md": {
+      "bytes": 5370,
+      "sha256": "29ca816eb08c45cb99ad81e9c38e197ab9d3ba12a2d69ac71289258c11854498"
+    },
+    "summary.json": {
+      "bytes": 153924,
+      "sha256": "858e7c3c70051eb166a7200d6dfbddc972d3377fbccabeebe8e5a95045eb3598"
+    }
+  },
+  "physical_bundles_committed": false,
+  "physical_run_directory_bytes": 710389010,
+  "reference_records_raw": {
+    "bytes": 4824791,
+    "name": "records.jsonl",
+    "sha256": "e5349a08406d13f5df4637937d9564e149431207e264a119a82f3313e3c4144d"
+  },
+  "schema": "zaf-whole-batch-result-archive-v1",
+  "source_run": "validated full run; physical bundle directory omitted"
+}
