@@ -64,6 +64,8 @@ zig build run -- zaf-collect list --long batch.zafc
 zig build run -- zaf-collect extract batch.zafc AF-example-model_v1 extracted.zaf
 zig build run -- zaf-collect verify --full batch.zafc
 scripts/benchmark-zaf-collection.sh archive-zaf-directory
+scripts/archive-zafc-tree.py --jobs 12 --shard-size 1000 input-directory transfer-directory
+scripts/verify-zafc-transfer.py transfer-directory
 scripts/benchmark-zaf-dimer-predictors.sh homodimer-directory heterodimer-directory
 scripts/benchmark-zaf-rate-distortion.sh homodimer-directory heterodimer-directory
 scripts/benchmark-reference-collections.sh homodimer-directory heterodimer-directory output-directory workspace-directory
@@ -114,3 +116,10 @@ metadata-category templates and inline exceptions, is specified in
 [`docs/zaf-collection.md`](docs/zaf-collection.md). Its commands are grouped
 under `zbcif zaf-collect`; measured template and compression evidence is in
 [`docs/zaf-collection-analysis.md`](docs/zaf-collection-analysis.md).
+
+For large archive-semantic transfers, the batch pipeline encodes one bounded
+shard at a time directly from `.cif.zst` inputs to `.zafc`. It does not create
+hundreds of thousands of standalone intermediate `.zaf` files. Completed
+shards have a SHA-256 receipt and have passed persisted `verify --full`; reruns
+skip only matching committed shards. See
+[`docs/archive-transfer.md`](docs/archive-transfer.md).

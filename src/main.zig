@@ -15,7 +15,10 @@ fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(allocator);
 
     var stderr_buffer: [1024]u8 = undefined;
-    var stderr_file_writer: Io.File.Writer = .init(.stderr(), init.io, &stderr_buffer);
+    // Streaming mode advances the shared stderr descriptor. This keeps the
+    // top-level error line from overwriting buffered command diagnostics when
+    // stderr is redirected to a regular file.
+    var stderr_file_writer: Io.File.Writer = .initStreaming(.stderr(), init.io, &stderr_buffer);
     const stderr = &stderr_file_writer.interface;
     defer stderr.flush() catch {};
 
@@ -25,7 +28,15 @@ fn run(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "zaf-collect")) {
-        return runZafCollect(init, allocator, args, stderr);
+        // Collection pack and full verification repeatedly decode records.
+        // Unlike the process-lifetime argument arena, this allocator honors
+        // the frees performed between records and keeps memory bounded by the
+        // live batch rather than its cumulative decoded size.
+        return runZafCollect(init, init.gpa, args, stderr);
+    }
+
+    if (std.mem.eql(u8, args[1], "zaf-archive-shard")) {
+        return runZafArchiveShard(init, init.gpa, args, stderr);
     }
 
     if (std.mem.eql(u8, args[1], "zafq-encode")) {
@@ -256,6 +267,95 @@ fn run(init: std.process.Init) !void {
     return error.InvalidArguments;
 }
 
+fn runZafArchiveShard(
+    init: std.process.Init,
+    allocator: std.mem.Allocator,
+    args: []const []const u8,
+    stderr: *Io.Writer,
+) !void {
+    var jobs: usize = 0;
+    var input_list_path: ?[]const u8 = null;
+    var templates = true;
+    var argument: usize = 2;
+    while (argument + 1 < args.len) {
+        if (std.mem.eql(u8, args[argument], "--jobs") and argument + 1 < args.len - 1) {
+            if (jobs != 0) return error.DuplicateOption;
+            jobs = std.fmt.parseInt(usize, args[argument + 1], 10) catch
+                return error.InvalidArguments;
+            if (jobs == 0) return error.InvalidArguments;
+            argument += 2;
+        } else if (std.mem.eql(u8, args[argument], "--input-list") and argument + 1 < args.len - 1) {
+            if (input_list_path != null) return error.DuplicateOption;
+            input_list_path = args[argument + 1];
+            argument += 2;
+        } else if (std.mem.eql(u8, args[argument], "--templates") and argument + 1 < args.len - 1) {
+            if (std.mem.eql(u8, args[argument + 1], "auto"))
+                templates = true
+            else if (std.mem.eql(u8, args[argument + 1], "none"))
+                templates = false
+            else
+                return error.InvalidArguments;
+            argument += 2;
+        } else {
+            break;
+        }
+    }
+    if (input_list_path == null or argument != args.len - 1) {
+        try stderr.writeAll("zaf-archive-shard requires --input-list FILE and output.zafc\n");
+        return error.InvalidArguments;
+    }
+    const output_path = args[argument];
+    if (!std.mem.endsWith(u8, output_path, ".zafc")) {
+        try stderr.writeAll("archive shard output must end in .zafc\n");
+        return error.InvalidArguments;
+    }
+    try ensureOutputAbsent(init, output_path);
+
+    const list = try Io.Dir.cwd().readFileAlloc(
+        init.io,
+        input_list_path.?,
+        allocator,
+        .limited(max_input_bytes),
+    );
+    defer allocator.free(list);
+    var paths: std.ArrayList([]const u8) = .empty;
+    defer paths.deinit(allocator);
+    var lines = std.mem.splitScalar(u8, list, '\n');
+    while (lines.next()) |line_with_cr| {
+        const line = std.mem.trimEnd(u8, line_with_cr, "\r");
+        if (line.len != 0) try paths.append(allocator, line);
+    }
+    if (paths.items.len == 0) return error.EmptyShard;
+
+    var result = try zbcif.zaf_batch.encodeArchiveShard(allocator, init.io, paths.items, .{
+        .jobs = jobs,
+        .templates = templates,
+        // The transfer orchestrator verifies the persisted file. Avoid doing
+        // the same full record reconstruction once here and again after I/O.
+        .verify_full = false,
+    });
+    defer result.deinit();
+    if (!result.succeeded()) {
+        for (result.items) |item| {
+            if (item.failure) |failure|
+                try stderr.print("FAIL\t{s}\t{s}\n", .{ item.path, @errorName(failure) });
+        }
+        try stderr.print("archive shard failed: {d} of {d} inputs\n", .{
+            result.failure_count,
+            result.items.len,
+        });
+        // Keep the top-level error line after the buffered per-file details
+        // even when stderr is redirected to a regular file.
+        try stderr.flush();
+        return error.ShardHasFailures;
+    }
+    try writeOutputPreserve(init, output_path, result.collection.?);
+    try stderr.print(
+        "record_count: {d}\ninput_bytes: {d}\nzaf_bytes: {d}\ncollection_bytes: {d}\nverification: pending-persisted-full\n",
+        .{ result.items.len, result.input_bytes, result.zaf_bytes, result.collection.?.len },
+    );
+}
+
 fn runZafCollect(
     init: std.process.Init,
     allocator: std.mem.Allocator,
@@ -298,9 +398,13 @@ fn runZafCollect(
             return error.InvalidArguments;
         }
         var paths: std.ArrayList([]const u8) = .empty;
+        defer paths.deinit(allocator);
+        var input_list: ?[]u8 = null;
+        defer if (input_list) |list| allocator.free(list);
         for (args[argument..]) |path| try paths.append(allocator, path);
         if (input_list_path) |list_path| {
             const list = try Io.Dir.cwd().readFileAlloc(init.io, list_path, allocator, .limited(max_input_bytes));
+            input_list = list;
             var lines = std.mem.splitScalar(u8, list, '\n');
             while (lines.next()) |line_with_cr| {
                 const line = std.mem.trimEnd(u8, line_with_cr, "\r");
@@ -313,6 +417,9 @@ fn runZafCollect(
         }
         try ensureOutputAbsent(init, output_path);
         const inputs = try allocator.alloc(zbcif.zaf_collection.Input, paths.items.len);
+        defer allocator.free(inputs);
+        var loaded_inputs: usize = 0;
+        defer for (inputs[0..loaded_inputs]) |input| allocator.free(input.bytes);
         var total_input_bytes: usize = 0;
         for (paths.items, 0..) |path, index| {
             const uncompressed_path = if (std.mem.endsWith(u8, path, ".zst")) path[0 .. path.len - 4] else path;
@@ -321,12 +428,15 @@ fn runZafCollect(
                 return error.InvalidArguments;
             }
             const bytes = try readInput(init, allocator, path);
+            errdefer allocator.free(bytes);
             total_input_bytes = std.math.add(usize, total_input_bytes, bytes.len) catch
                 return error.InputTooLarge;
             if (total_input_bytes > max_input_bytes) return error.InputTooLarge;
             inputs[index] = .{ .bytes = bytes };
+            loaded_inputs += 1;
         }
         const encoded = try zbcif.zaf_collection.pack(allocator, inputs, .{ .templates = templates });
+        defer allocator.free(encoded);
         try writeOutputPreserve(init, output_path, encoded);
         var view = try zbcif.zaf_collection.open(allocator, encoded);
         defer view.deinit();
@@ -379,6 +489,7 @@ fn runZafCollect(
         var view = try zbcif.zaf_collection_file.openFile(allocator, init.io, file);
         defer view.deinit();
         const standalone = try view.extract(allocator, args[4]);
+        defer allocator.free(standalone);
         try writeOutputPreserve(init, args[5], standalone);
         return;
     }
@@ -393,7 +504,9 @@ fn runZafCollect(
         defer view.deinit();
         for (view.records, 0..) |record, index| {
             const standalone = try view.extractIndex(allocator, index);
+            defer allocator.free(standalone);
             const output_path = try std.fmt.allocPrint(allocator, "{s}/{s}.zaf", .{ args[4], record.id });
+            defer allocator.free(output_path);
             try writeOutputPreserve(init, output_path, standalone);
         }
         return;
@@ -600,12 +713,15 @@ fn ensureOutputAbsent(init: std.process.Init, path: []const u8) !void {
 
 fn readInput(init: std.process.Init, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
     const bytes = try Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(max_input_bytes));
-    return if (std.mem.endsWith(u8, path, ".gz"))
-        zbcif.compression.gunzipAlloc(allocator, bytes)
-    else if (std.mem.endsWith(u8, path, ".zst"))
-        zbcif.compression.unzstdAlloc(allocator, bytes)
-    else
-        bytes;
+    if (std.mem.endsWith(u8, path, ".gz")) {
+        defer allocator.free(bytes);
+        return zbcif.compression.gunzipAlloc(allocator, bytes);
+    }
+    if (std.mem.endsWith(u8, path, ".zst")) {
+        defer allocator.free(bytes);
+        return zbcif.compression.unzstdAlloc(allocator, bytes);
+    }
+    return bytes;
 }
 
 fn writeOutput(init: std.process.Init, path: []const u8, bytes: []const u8) !void {
@@ -737,6 +853,7 @@ fn usage(writer: *Io.Writer) !void {
         \\  zbcif zaf-collect extract <collection.zafc> <record-id> <output.zaf>
         \\  zbcif zaf-collect unpack <collection.zafc> <output-directory>
         \\  zbcif zaf-collect verify [--full] <collection.zafc>
+        \\  zbcif zaf-archive-shard [--jobs N] --input-list FILE <output.zafc>
         \\  zbcif convert <input.{cif,bcif}[.gz]> <output.{cif,bcif}[.gz]>
         \\
     );

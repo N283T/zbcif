@@ -9,6 +9,7 @@ pub const zaf_coordinates = @import("zaf_coordinates.zig");
 pub const zaf = @import("zaf.zig");
 pub const zaf_collection = @import("zaf_collection.zig");
 pub const zaf_collection_file = @import("zaf_collection_file.zig");
+pub const zaf_batch = @import("zaf_batch.zig");
 pub const zaf_q = @import("zaf_q.zig");
 pub const zafq = @import("zafq.zig");
 
@@ -30,6 +31,7 @@ test {
     _ = @import("zaf.zig");
     _ = @import("zaf_collection.zig");
     _ = @import("zaf_collection_file.zig");
+    _ = @import("zaf_batch.zig");
     _ = @import("zaf_q.zig");
     _ = @import("zafq.zig");
 }
