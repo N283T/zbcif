@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
 import hashlib
 import json
@@ -264,12 +265,77 @@ def update_manifest(
     atomic_write(output_directory / "manifest.json", json_bytes(value))
 
 
+def process_shard(
+    *,
+    shard: int,
+    names: list[str],
+    shard_size: int,
+    input_directory: Path,
+    output_directory: Path,
+    binary: Path,
+    jobs: int,
+    inventory_sha256: str,
+    reverify_existing: bool,
+) -> tuple[str, int, dict[str, object]]:
+    shard_names = names[shard * shard_size : (shard + 1) * shard_size]
+    collection = output_directory / "shards" / f"shard-{shard:06d}.zafc"
+    receipt_path = output_directory / "receipts" / f"shard-{shard:06d}.json"
+    prior = verified_receipt(
+        binary,
+        collection,
+        receipt_path,
+        shard,
+        shard_names,
+        inventory_sha256,
+        output_directory / "logs",
+        reverify_existing,
+    )
+    if prior is not None:
+        return "SKIP", shard, prior
+
+    plan = output_directory / "plans" / f"shard-{shard:06d}.txt"
+    plan_data = "".join(f"{input_directory / name}\n" for name in shard_names).encode()
+    atomic_write(plan, plan_data)
+    print(f"START shard={shard:06d} records={len(shard_names)}", flush=True)
+    result = run_logged(
+        [
+            str(binary),
+            "zaf-archive-shard",
+            "--jobs",
+            str(jobs),
+            "--input-list",
+            str(plan),
+            str(collection),
+        ],
+        output_directory / "logs" / f"shard-{shard:06d}.encode.log",
+    )
+    if result.returncode:
+        raise RuntimeError(f"archive encoding failed for shard {shard:06d}")
+    directory_fd = os.open(output_directory / "shards", os.O_RDONLY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+    verify = run_logged(
+        [str(binary), "zaf-collect", "verify", "--full", str(collection)],
+        output_directory / "logs" / f"shard-{shard:06d}.verify.log",
+    )
+    if verify.returncode:
+        raise RuntimeError(f"full verification failed for shard {shard:06d}")
+    if collection_record_count(binary, collection) != len(shard_names):
+        raise RuntimeError(f"record count mismatch for shard {shard:06d}")
+    receipt = receipt_for(collection, shard, shard_names, inventory_sha256)
+    atomic_write(receipt_path, json_bytes(receipt))
+    return "DONE", shard, receipt
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_directory", type=Path)
     parser.add_argument("output_directory", type=Path)
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / "zig-out/bin/zbcif")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 12))
+    parser.add_argument("--shard-jobs", type=int, default=1)
     parser.add_argument("--shard-size", type=int, default=1000)
     parser.add_argument("--start-shard", type=int, default=0)
     parser.add_argument("--max-shards", type=int)
@@ -283,8 +349,10 @@ def main() -> int:
     input_directory = args.input_directory.resolve()
     output_directory = args.output_directory.resolve()
     binary = args.binary.resolve()
-    if args.jobs < 1 or args.shard_size < 1 or args.start_shard < 0:
-        raise RuntimeError("jobs and shard-size must be positive; start-shard must be non-negative")
+    if args.jobs < 1 or args.shard_jobs < 1 or args.shard_size < 1 or args.start_shard < 0:
+        raise RuntimeError(
+            "jobs, shard-jobs, and shard-size must be positive; start-shard must be non-negative"
+        )
     if args.max_shards is not None and args.max_shards < 1:
         raise RuntimeError("max-shards must be positive")
     if not input_directory.is_dir():
@@ -312,7 +380,7 @@ def main() -> int:
     )
     print(
         f"inputs={len(names)} shards={total_shards} shard_size={args.shard_size} "
-        f"jobs={args.jobs} output={output_directory}",
+        f"jobs={args.jobs} shard_jobs={args.shard_jobs} output={output_directory}",
         flush=True,
     )
     if args.plan_only:
@@ -321,65 +389,43 @@ def main() -> int:
     stop = total_shards
     if args.max_shards is not None:
         stop = min(stop, args.start_shard + args.max_shards)
-    for shard in range(args.start_shard, stop):
-        shard_names = names[shard * args.shard_size : (shard + 1) * args.shard_size]
-        collection = output_directory / "shards" / f"shard-{shard:06d}.zafc"
-        receipt_path = output_directory / "receipts" / f"shard-{shard:06d}.json"
-        prior = verified_receipt(
-            binary,
-            collection,
-            receipt_path,
-            shard,
-            shard_names,
-            inventory_sha256,
-            output_directory / "logs",
-            args.reverify_existing,
-        )
-        if prior is not None:
-            print(f"SKIP shard={shard:06d} records={len(shard_names)}", flush=True)
-            continue
-
-        plan = output_directory / "plans" / f"shard-{shard:06d}.txt"
-        plan_data = "".join(f"{input_directory / name}\n" for name in shard_names).encode()
-        atomic_write(plan, plan_data)
-        print(f"START shard={shard:06d} records={len(shard_names)}", flush=True)
-        result = run_logged(
-            [
-                str(binary),
-                "zaf-archive-shard",
-                "--jobs",
-                str(args.jobs),
-                "--input-list",
-                str(plan),
-                str(collection),
-            ],
-            output_directory / "logs" / f"shard-{shard:06d}.encode.log",
-        )
-        if result.returncode:
-            raise RuntimeError(f"archive encoding failed for shard {shard:06d}")
-        directory_fd = os.open(output_directory / "shards", os.O_RDONLY)
+    per_shard_jobs = max(1, args.jobs // args.shard_jobs)
+    with ThreadPoolExecutor(max_workers=args.shard_jobs) as executor:
+        futures = {
+            executor.submit(
+                process_shard,
+                shard=shard,
+                names=names,
+                shard_size=args.shard_size,
+                input_directory=input_directory,
+                output_directory=output_directory,
+                binary=binary,
+                jobs=per_shard_jobs,
+                inventory_sha256=inventory_sha256,
+                reverify_existing=args.reverify_existing,
+            ): shard
+            for shard in range(args.start_shard, stop)
+        }
         try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-        verify = run_logged(
-            [str(binary), "zaf-collect", "verify", "--full", str(collection)],
-            output_directory / "logs" / f"shard-{shard:06d}.verify.log",
-        )
-        if verify.returncode:
-            raise RuntimeError(f"full verification failed for shard {shard:06d}")
-        if collection_record_count(binary, collection) != len(shard_names):
-            raise RuntimeError(f"record count mismatch for shard {shard:06d}")
-        receipt = receipt_for(collection, shard, shard_names, inventory_sha256)
-        atomic_write(receipt_path, json_bytes(receipt))
-        update_manifest(
-            output_directory, input_directory, inventory_sha256, names, args.shard_size, total_shards
-        )
-        print(
-            f"DONE shard={shard:06d} records={len(shard_names)} "
-            f"bytes={receipt['collection_bytes']} sha256={receipt['collection_sha256']}",
-            flush=True,
-        )
+            for future in as_completed(futures):
+                action, shard, receipt = future.result()
+                update_manifest(
+                    output_directory,
+                    input_directory,
+                    inventory_sha256,
+                    names,
+                    args.shard_size,
+                    total_shards,
+                )
+                print(
+                    f"{action} shard={shard:06d} records={receipt['input_count']} "
+                    f"bytes={receipt['collection_bytes']} sha256={receipt['collection_sha256']}",
+                    flush=True,
+                )
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
     if source_stat_sha256(input_directory, names) != source_stat:
         raise RuntimeError("source files changed while the archive transfer was running")
     update_manifest(

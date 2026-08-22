@@ -11,7 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Resumable direct `.cif.zst` to archive-ZAFC transfer pipeline with
   in-process file-level parallelism, bounded deterministic shards, persisted
-  full verification, SHA-256 receipts, and destination-side verification.
+  full verification, concurrent shard transactions, SHA-256 receipts, and
+  destination-side verification.
 - Two-track Foldcomp/PDC/PIC/ProteStAr comparison harness: native/practical
   absolute transfer bytes are reported without semantic equalization, while a
   separate independently decoded table compares common atom identity and

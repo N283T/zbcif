@@ -14,6 +14,7 @@ not materialize a standalone ZAF file for every input.
 zig build -Doptimize=ReleaseFast
 scripts/archive-zafc-tree.py \
   --jobs 12 \
+  --shard-jobs 4 \
   --shard-size 1000 \
   INPUT_DIRECTORY \
   TRANSFER_DIRECTORY
@@ -44,6 +45,10 @@ collection-pack input ceiling for the measured NVIDIA heterodimer corpus and
 bounds retry cost. `--max-shards N` is useful for a pilot. `--plan-only` writes
 and reports the inventory without encoding. `--reverify-existing` repeats full
 semantic verification and refreshes receipts for already committed shards.
+`--shard-jobs N` runs independent shard encode/pack/verify transactions in
+parallel; `--jobs` is the total file-worker budget divided among those shard
+transactions. Four concurrent shards used the same deterministic bytes while
+reducing a measured 400-record run from 26.47 to 7.44 seconds.
 
 After copying the complete transfer directory to another machine, verify both
 the physical transfer and every reconstructed standalone record:
