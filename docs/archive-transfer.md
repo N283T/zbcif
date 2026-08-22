@@ -55,11 +55,12 @@ the physical transfer and every reconstructed standalone record:
 
 ```sh
 zig build -Doptimize=ReleaseFast
-scripts/verify-zafc-transfer.py TRANSFER_DIRECTORY
+scripts/verify-zafc-transfer.py --jobs 8 TRANSFER_DIRECTORY
 ```
 
 This checks every shard SHA-256 and runs persisted `zaf-collect verify --full`.
 It also verifies the transferred input inventory, canonical shard/receipt set,
 per-shard source range, and actual ZAFC record count.
+`--jobs N` verifies independent shards concurrently (the default is up to 8).
 If only a quick transport checksum pass is wanted first, use
 `--checksums-only`; this is not a replacement for the full verification pass.

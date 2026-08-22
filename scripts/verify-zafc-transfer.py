@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
@@ -29,11 +30,74 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("transfer_directory", type=Path)
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / "zig-out/bin/zbcif")
     parser.add_argument("--checksums-only", action="store_true")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=min(8, os.cpu_count() or 1),
+        help="number of shards to verify concurrently (default: up to 8)",
+    )
     return parser.parse_args()
+
+
+def verify_shard(
+    root: Path,
+    binary: Path,
+    receipt: dict,
+    expected_inputs: list[str],
+    inventory_sha256: str,
+    checksums_only: bool,
+) -> tuple[int, int, int]:
+    shard = int(receipt["shard"])
+    expected_collection = f"shard-{shard:06d}.zafc"
+    if receipt.get("collection") != expected_collection:
+        raise RuntimeError(f"noncanonical collection name for shard {shard:06d}")
+    collection = root / "shards" / expected_collection
+    if receipt.get("format") != FORMAT or receipt.get("inventory_sha256") != inventory_sha256 or (
+        receipt.get("input_count") != len(expected_inputs)
+        or receipt.get("first_input") != expected_inputs[0]
+        or receipt.get("last_input") != expected_inputs[-1]
+    ):
+        raise RuntimeError(f"invalid receipt for shard {shard:06d}")
+    sidecar_path = root / "receipts" / f"shard-{shard:06d}.json"
+    if not sidecar_path.is_file() or json.loads(sidecar_path.read_text()) != receipt:
+        raise RuntimeError(f"receipt sidecar mismatch for shard {shard:06d}")
+    if not collection.is_file() or collection.stat().st_size != receipt.get("collection_bytes"):
+        raise RuntimeError(f"missing or incorrectly sized shard: {collection}")
+    digest = sha256_file(collection)
+    if digest != receipt.get("collection_sha256"):
+        raise RuntimeError(f"SHA-256 mismatch: {collection}")
+    if not checksums_only:
+        listed = subprocess.run(
+            [str(binary), "zaf-collect", "list", str(collection)],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        record_count_line = next(
+            (line for line in listed.stdout.splitlines() if line.startswith("record_count:")),
+            None,
+        )
+        if listed.returncode or record_count_line is None or int(
+            record_count_line.split(":", 1)[1]
+        ) != len(expected_inputs):
+            raise RuntimeError(f"record count mismatch for {collection}")
+        verified = subprocess.run(
+            [str(binary), "zaf-collect", "verify", "--full", str(collection)],
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        if verified.returncode:
+            raise RuntimeError(
+                f"semantic verification failed for {collection}: {verified.stderr.strip()}"
+            )
+    return shard, int(receipt["input_count"]), collection.stat().st_size
 
 
 def main() -> int:
     args = parse_args()
+    if args.jobs < 1:
+        raise RuntimeError("--jobs must be at least 1")
     root = args.transfer_directory.resolve()
     binary = args.binary.resolve()
     manifest = json.loads((root / "manifest.json").read_text())
@@ -81,62 +145,31 @@ def main() -> int:
     if actual_receipt_names != expected_receipt_names:
         raise RuntimeError("receipt directory has missing or unexpected JSON files")
 
+    ordered_shards = sorted(shards, key=lambda value: int(value["shard"]))
+    work = [
+        (
+            root,
+            binary,
+            receipt,
+            inventory[
+                int(receipt["shard"]) * shard_size : (int(receipt["shard"]) + 1) * shard_size
+            ],
+            manifest["inventory_sha256"],
+            args.checksums_only,
+        )
+        for receipt in ordered_shards
+    ]
     total_bytes = 0
     total_records = 0
-    for receipt in sorted(shards, key=lambda value: int(value["shard"])):
-        shard = int(receipt["shard"])
-        expected_collection = f"shard-{shard:06d}.zafc"
-        if receipt.get("collection") != expected_collection:
-            raise RuntimeError(f"noncanonical collection name for shard {shard:06d}")
-        collection = root / "shards" / expected_collection
-        expected_inputs = inventory[shard * shard_size : (shard + 1) * shard_size]
-        if receipt.get("format") != FORMAT or receipt.get("inventory_sha256") != manifest.get(
-            "inventory_sha256"
-        ) or (
-            receipt.get("input_count") != len(expected_inputs)
-            or receipt.get("first_input") != expected_inputs[0]
-            or receipt.get("last_input") != expected_inputs[-1]
-        ):
-            raise RuntimeError(f"invalid receipt for shard {shard:06d}")
-        sidecar_path = root / "receipts" / f"shard-{shard:06d}.json"
-        if not sidecar_path.is_file() or json.loads(sidecar_path.read_text()) != receipt:
-            raise RuntimeError(f"receipt sidecar mismatch for shard {shard:06d}")
-        if not collection.is_file() or collection.stat().st_size != receipt.get("collection_bytes"):
-            raise RuntimeError(f"missing or incorrectly sized shard: {collection}")
-        digest = sha256_file(collection)
-        if digest != receipt.get("collection_sha256"):
-            raise RuntimeError(f"SHA-256 mismatch: {collection}")
-        if not args.checksums_only:
-            listed = subprocess.run(
-                [str(binary), "zaf-collect", "list", str(collection)],
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+    with ThreadPoolExecutor(max_workers=args.jobs) as executor:
+        results = executor.map(lambda values: verify_shard(*values), work)
+        for shard, record_count, collection_bytes in results:
+            total_bytes += collection_bytes
+            total_records += record_count
+            print(
+                f"OK shard={shard:06d} records={record_count} bytes={collection_bytes}",
+                flush=True,
             )
-            record_count_line = next(
-                (line for line in listed.stdout.splitlines() if line.startswith("record_count:")),
-                None,
-            )
-            if listed.returncode or record_count_line is None or int(
-                record_count_line.split(":", 1)[1]
-            ) != len(expected_inputs):
-                raise RuntimeError(f"record count mismatch for {collection}")
-            verified = subprocess.run(
-                [str(binary), "zaf-collect", "verify", "--full", str(collection)],
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-            )
-            if verified.returncode:
-                raise RuntimeError(
-                    f"semantic verification failed for {collection}: {verified.stderr.strip()}"
-                )
-        total_bytes += collection.stat().st_size
-        total_records += int(receipt["input_count"])
-        print(
-            f"OK shard={shard:06d} records={receipt['input_count']} bytes={collection.stat().st_size}",
-            flush=True,
-        )
     if total_records != int(manifest["input_count"]):
         raise RuntimeError("verified record total does not match the manifest")
     print(
