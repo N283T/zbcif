@@ -66,6 +66,8 @@ zig build run -- zaf-collect verify --full batch.zafc
 scripts/benchmark-zaf-collection.sh archive-zaf-directory
 scripts/archive-zafc-tree.py --jobs 12 --shard-jobs 4 --shard-size 1000 input-directory transfer-directory
 scripts/verify-zafc-transfer.py --jobs 8 transfer-directory
+scripts/archive-zaf-tree.py --jobs 12 --zstd-level 19 input-directory structures-archive-zaf-zstd
+scripts/archive-zaf-tree.py --jobs 12 --verify-only input-directory structures-archive-zaf-zstd
 scripts/benchmark-zaf-dimer-predictors.sh homodimer-directory heterodimer-directory
 scripts/benchmark-zaf-rate-distortion.sh homodimer-directory heterodimer-directory
 scripts/benchmark-reference-collections.sh homodimer-directory heterodimer-directory output-directory workspace-directory

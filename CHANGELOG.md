@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- One-input-to-one-output archive ZAF tree encoder with standalone `.zaf.zst`
+  outputs, resumable validation, atomic no-clobber publication, explicit
+  overcommit-capable file workers, and exact-tree verification.
 - Resumable direct `.cif.zst` to archive-ZAFC transfer pipeline with
   in-process file-level parallelism, bounded deterministic shards, persisted
   full verification, concurrent shard transactions, SHA-256 receipts, and
