@@ -350,7 +350,7 @@ fn validatePrologue(bytes: []const u8) !void {
     if (readU16(bytes[10..]) > collection.minor_version) return error.UnsupportedZafCollectionMinor;
     if (readU32(bytes[12..]) != 0 or readU32(bytes[16..]) != collection.prologue_size)
         return error.UnsupportedZafCollectionHeader;
-    if (std.hash.crc.Crc32.hash(bytes[0..20]) != readU32(bytes[20..]))
+    if (std.hash.Crc32.hash(bytes[0..20]) != readU32(bytes[20..]))
         return error.ZafCollectionHeaderChecksumMismatch;
 }
 
@@ -361,7 +361,7 @@ fn parseFooter(bytes: []const u8, file_size: u64) !FooterInfo {
     if (readU16(bytes[10..]) > collection.minor_version) return error.UnsupportedZafCollectionMinor;
     if (readU32(bytes[12..]) != 0) return error.UnsupportedZafCollectionFlags;
     if (readU64(bytes[16..]) != file_size) return error.ZafCollectionSizeMismatch;
-    if (std.hash.crc.Crc32.hash(bytes[0..44]) != readU32(bytes[44..]))
+    if (std.hash.Crc32.hash(bytes[0..44]) != readU32(bytes[44..]))
         return error.ZafCollectionFooterChecksumMismatch;
     const index_offset = readU64(bytes[24..]);
     const index_size = readU64(bytes[32..]);
@@ -383,7 +383,7 @@ fn parseFrameBytes(bytes: []const u8, expected_type: u8) !Frame {
     if (header[1] != 0 or readU16(header[2..]) != 0 or
         readU32(header[4..]) != collection.frame_header_size or readU32(header[24..]) != 0)
         return error.UnsupportedZafCollectionFrame;
-    if (std.hash.crc.Crc32.hash(header[0..28]) != readU32(header[28..]))
+    if (std.hash.Crc32.hash(header[0..28]) != readU32(header[28..]))
         return error.ZafCollectionFrameHeaderChecksumMismatch;
     const stored_size = readU64(header[8..]);
     const logical_size = readU64(header[16..]);
@@ -394,7 +394,7 @@ fn parseFrameBytes(bytes: []const u8, expected_type: u8) !Frame {
     if (expected_size != bytes.len) return error.TruncatedZafCollectionFrame;
     const payload = bytes[collection.frame_header_size .. collection.frame_header_size + stored_count];
     const payload_crc = readU32(bytes[collection.frame_header_size + stored_count ..]);
-    if (std.hash.crc.Crc32.hash(payload) != payload_crc)
+    if (std.hash.Crc32.hash(payload) != payload_crc)
         return error.ZafCollectionFramePayloadChecksumMismatch;
     return .{ .frame_size = expected_size, .payload = payload, .payload_crc = payload_crc };
 }

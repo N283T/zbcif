@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- Require Zig 0.17.1; the build script, CRC-32 and enum reflection calls were
+  ported to the 0.17 standard library with byte-identical BCIF, CIF, ZAF,
+  ZAFQ and ZAFC outputs.
+
 ### Added
 
 - One-input-to-one-output archive ZAF tree encoder with standalone `.zaf.zst`

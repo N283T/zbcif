@@ -166,12 +166,12 @@ pub fn defaultOmissions(preset: Preset) u16 {
 }
 
 pub fn profileByte(shape: Shape) u8 {
-    return profile_af2_standard_aa | (@as(u8, @intFromEnum(shape)) << 6);
+    return profile_af2_standard_aa | (@as(u8, @backingInt(shape)) << 6);
 }
 
 pub fn shapeFromProfileByte(value: u8) !Shape {
     if (value & 0x3f != profile_af2_standard_aa) return error.UnsupportedZafProfile;
-    return @enumFromInt(value >> 6);
+    return @fromBackingInt(@intCast(value >> 6));
 }
 
 fn selectShape(
@@ -196,7 +196,7 @@ fn selectShape(
         }
         break :blk .general;
     };
-    const analyzed_shape: Shape = @enumFromInt(@intFromEnum(profile.preferredChainShape(document, report)));
+    const analyzed_shape: Shape = @fromBackingInt(@intCast(@backingInt(profile.preferredChainShape(document, report))));
     const inferred: Shape = if (body_shape == analyzed_shape) body_shape else .general;
     return switch (mode) {
         .auto => inferred,
@@ -371,8 +371,8 @@ pub fn encodeWithOptions(
     errdefer output.deinit(allocator);
     try output.appendSlice(allocator, &magic);
     try output.append(allocator, profileByte(shape));
-    try output.append(allocator, @intFromEnum(wire_preset));
-    try output.append(allocator, @intFromEnum(coordinate_predictor));
+    try output.append(allocator, @backingInt(wire_preset));
+    try output.append(allocator, @backingInt(coordinate_predictor));
     try output.append(allocator, eligibility.coordinate_decimal_places);
     try output.append(allocator, plddt_places);
     try appendU16Le(allocator, &output, options.omissions);
@@ -408,14 +408,14 @@ pub fn encodeWithOptions(
     try appendVaruint(allocator, &output, coordinate_bytes.len);
     try output.appendSlice(allocator, coordinate_bytes);
     if (wire_preset != .minimal) {
-        if (wire_preset == .custom) try output.append(allocator, @intFromEnum(options.base_preset));
+        if (wire_preset == .custom) try output.append(allocator, @backingInt(options.base_preset));
         const metadata = try encodeMetadata(allocator, document, options.omissions);
         defer allocator.free(metadata.bytes);
         try appendVaruint(allocator, &output, metadata.atom_site_index);
         try appendVaruint(allocator, &output, metadata.bytes.len);
         try output.appendSlice(allocator, metadata.bytes);
     }
-    const checksum = std.hash.crc.Crc32.hash(output.items);
+    const checksum = std.hash.Crc32.hash(output.items);
     try appendU32Le(allocator, &output, checksum);
     return output.toOwnedSlice(allocator);
 }
@@ -477,7 +477,7 @@ pub fn scanLayout(input: []const u8) !StandaloneLayout {
     if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafMagic;
     const checksum_offset = input.len - 4;
     const stored_checksum = readU32Le(input[checksum_offset..]);
-    if (std.hash.crc.Crc32.hash(input[0..checksum_offset]) != stored_checksum)
+    if (std.hash.Crc32.hash(input[0..checksum_offset]) != stored_checksum)
         return error.ZafChecksumMismatch;
 
     const core = try scanCorePrefixForCollection(input[0..checksum_offset]);
@@ -537,7 +537,7 @@ pub fn rebuildStandalone(
             if (base_preset == .custom) return error.UnsupportedZafPreset;
             if (core.omissions == defaultOmissions(base_preset))
                 return error.NonCanonicalCustomPreset;
-            try output.append(allocator, @intFromEnum(base_preset));
+            try output.append(allocator, @backingInt(base_preset));
         } else if (metadata.base_preset != core.wire_preset) {
             return error.UnsupportedZafPreset;
         }
@@ -552,7 +552,7 @@ pub fn rebuildStandalone(
         try appendVaruint(allocator, &output, metadata.bcif.len);
         try output.appendSlice(allocator, metadata.bcif);
     }
-    const checksum = std.hash.crc.Crc32.hash(output.items);
+    const checksum = std.hash.Crc32.hash(output.items);
     try appendU32Le(allocator, &output, checksum);
 
     // This deliberately uses the public path rather than duplicating the
@@ -757,7 +757,7 @@ pub fn decode(child_allocator: std.mem.Allocator, input: []const u8) !Model {
     if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafMagic;
     const payload_end = input.len - 4;
     const stored_checksum = readU32Le(input[payload_end..]);
-    if (std.hash.crc.Crc32.hash(input[0..payload_end]) != stored_checksum)
+    if (std.hash.Crc32.hash(input[0..payload_end]) != stored_checksum)
         return error.ZafChecksumMismatch;
 
     var arena = std.heap.ArenaAllocator.init(child_allocator);
@@ -1623,7 +1623,7 @@ test "shape forcing is explicit and malformed compact data never falls back" {
     var cursor = Cursor{ .bytes = encoded[11 .. encoded.len - 4] };
     _ = try cursor.stringBorrowed();
     encoded[11 + cursor.offset] = 2;
-    const checksum = std.hash.crc.Crc32.hash(encoded[0 .. encoded.len - 4]);
+    const checksum = std.hash.Crc32.hash(encoded[0 .. encoded.len - 4]);
     encoded[encoded.len - 4] = @truncate(checksum);
     encoded[encoded.len - 3] = @truncate(checksum >> 8);
     encoded[encoded.len - 2] = @truncate(checksum >> 16);
@@ -1733,7 +1733,7 @@ test "preset overrides use custom wire preset and preserve core confidence" {
 
     encoded[9] = @truncate(arena_omissions);
     encoded[10] = @truncate(arena_omissions >> 8);
-    const checksum = std.hash.crc.Crc32.hash(encoded[0 .. encoded.len - 4]);
+    const checksum = std.hash.Crc32.hash(encoded[0 .. encoded.len - 4]);
     encoded[encoded.len - 4] = @truncate(checksum);
     encoded[encoded.len - 3] = @truncate(checksum >> 8);
     encoded[encoded.len - 2] = @truncate(checksum >> 16);
@@ -1779,7 +1779,7 @@ test "decoder accepts alpha.1 minimal omission manifest" {
     defer std.testing.allocator.free(encoded);
     encoded[9] = @truncate(minimal_omissions_legacy);
     encoded[10] = @truncate(minimal_omissions_legacy >> 8);
-    const checksum = std.hash.crc.Crc32.hash(encoded[0 .. encoded.len - 4]);
+    const checksum = std.hash.Crc32.hash(encoded[0 .. encoded.len - 4]);
     encoded[encoded.len - 4] = @truncate(checksum);
     encoded[encoded.len - 3] = @truncate(checksum >> 8);
     encoded[encoded.len - 2] = @truncate(checksum >> 16);

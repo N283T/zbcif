@@ -227,7 +227,7 @@ pub fn encodeScaled(
     var output: std.ArrayList(u8) = .empty;
     errdefer output.deinit(allocator);
     try output.appendSlice(allocator, &magic);
-    try output.append(allocator, @intFromEnum(shape));
+    try output.append(allocator, @backingInt(shape));
     try output.append(allocator, coordinate_places);
     try appendVaruint(allocator, &output, step.numerator);
     try appendVaruint(allocator, &output, step.denominator);
@@ -301,7 +301,7 @@ pub fn encodeScaled(
             atom_squared_error,
         );
     }
-    const checksum = std.hash.crc.Crc32.hash(output.items);
+    const checksum = std.hash.Crc32.hash(output.items);
     try appendU32Le(allocator, &output, checksum);
     return .{
         .shape = shape,
@@ -319,7 +319,7 @@ pub fn decode(allocator: std.mem.Allocator, input: []const u8) !Decoded {
     if (input.len < magic.len + 2 + 3 + 4) return error.TruncatedZafQ;
     if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafQMagic;
     const checksum_offset = input.len - 4;
-    if (std.hash.crc.Crc32.hash(input[0..checksum_offset]) != readU32Le(input[checksum_offset..]))
+    if (std.hash.Crc32.hash(input[0..checksum_offset]) != readU32Le(input[checksum_offset..]))
         return error.ZafQChecksumMismatch;
     var cursor = Cursor{ .bytes = input[magic.len..checksum_offset] };
     const shape = std.enums.fromInt(ModelShape, try cursor.byte()) orelse
@@ -494,7 +494,7 @@ const Cursor = struct {
 
 fn rewriteChecksum(bytes: []u8) void {
     const offset = bytes.len - 4;
-    const checksum = std.hash.crc.Crc32.hash(bytes[0..offset]);
+    const checksum = std.hash.Crc32.hash(bytes[0..offset]);
     bytes[offset] = @truncate(checksum);
     bytes[offset + 1] = @truncate(checksum >> 8);
     bytes[offset + 2] = @truncate(checksum >> 16);
@@ -617,7 +617,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     var noncanonical_step: std.ArrayList(u8) = .empty;
     defer noncanonical_step.deinit(std.testing.allocator);
     try noncanonical_step.appendSlice(std.testing.allocator, &magic);
-    try noncanonical_step.append(std.testing.allocator, @intFromEnum(ModelShape.monomer));
+    try noncanonical_step.append(std.testing.allocator, @backingInt(ModelShape.monomer));
     try noncanonical_step.append(std.testing.allocator, 0);
     try appendVaruint(std.testing.allocator, &noncanonical_step, 2);
     try appendVaruint(std.testing.allocator, &noncanonical_step, 200);
@@ -626,7 +626,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     try appendU32Le(
         std.testing.allocator,
         &noncanonical_step,
-        std.hash.crc.Crc32.hash(noncanonical_step.items),
+        std.hash.Crc32.hash(noncanonical_step.items),
     );
     try std.testing.expectError(
         error.NonCanonicalGridStep,
@@ -636,7 +636,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     var accumulation_overflow: std.ArrayList(u8) = .empty;
     defer accumulation_overflow.deinit(std.testing.allocator);
     try accumulation_overflow.appendSlice(std.testing.allocator, &magic);
-    try accumulation_overflow.append(std.testing.allocator, @intFromEnum(ModelShape.monomer));
+    try accumulation_overflow.append(std.testing.allocator, @backingInt(ModelShape.monomer));
     try accumulation_overflow.append(std.testing.allocator, 0);
     try appendVaruint(std.testing.allocator, &accumulation_overflow, 1);
     try appendVaruint(std.testing.allocator, &accumulation_overflow, 1);
@@ -650,7 +650,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     try appendU32Le(
         std.testing.allocator,
         &accumulation_overflow,
-        std.hash.crc.Crc32.hash(accumulation_overflow.items),
+        std.hash.Crc32.hash(accumulation_overflow.items),
     );
     try std.testing.expectError(
         error.GridIndexOverflow,
@@ -660,7 +660,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     var forged_count: std.ArrayList(u8) = .empty;
     defer forged_count.deinit(std.testing.allocator);
     try forged_count.appendSlice(std.testing.allocator, &magic);
-    try forged_count.append(std.testing.allocator, @intFromEnum(ModelShape.monomer));
+    try forged_count.append(std.testing.allocator, @backingInt(ModelShape.monomer));
     try forged_count.append(std.testing.allocator, 0);
     try appendVaruint(std.testing.allocator, &forged_count, 1);
     try appendVaruint(std.testing.allocator, &forged_count, 1);
@@ -668,7 +668,7 @@ test "decoder rejects checksum malformed canonical and overflowing streams" {
     try appendU32Le(
         std.testing.allocator,
         &forged_count,
-        std.hash.crc.Crc32.hash(forged_count.items),
+        std.hash.Crc32.hash(forged_count.items),
     );
     try std.testing.expectError(error.TruncatedZafQ, decode(std.testing.allocator, forged_count.items));
 }

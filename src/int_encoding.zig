@@ -67,7 +67,7 @@ pub fn encode(allocator: std.mem.Allocator, source: []const i32) !Result {
     }
     if (best_packing != .int32) {
         add(&result, .{ .integer_packing = .{
-            .byte_count = @intFromEnum(best_packing),
+            .byte_count = @backingInt(best_packing),
             .src_size = transformed.len,
         } });
         result.byte_array_type = if (best_packing == .int8) 1 else 2;

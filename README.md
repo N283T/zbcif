@@ -36,7 +36,7 @@ The writer is schema-free and preserves exact integer/fixed-point values while
 using strings for values that cannot be classified safely. Reference comparison
 against Mol* is available in `scripts/compare-reference.sh`.
 
-Requires Zig 0.16.0 or newer.
+Requires Zig 0.17.1 or newer.
 
 ```sh
 zig build test

@@ -2,7 +2,7 @@
     .name = .zbcif,
     .version = "0.3.0-alpha.1",
     .fingerprint = 0xbe105101d7f7785f,
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "scripts", "test-data", "README.md", "CHANGELOG.md" },
 }
