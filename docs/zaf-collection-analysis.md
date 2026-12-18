@@ -130,7 +130,7 @@ prerequisite for the first implementation.
 
 A trained zstd dictionary wins for large collections because it also removes
 repeated tag names and repeated fragments inside otherwise dynamic categories.
-It should remain a later optimization gate: Zig 0.16's
+It should remain a later optimization gate: Zig 0.17.1's
 `std.compress.zstd.Decompress.Options` exposes checksum and window settings but
 no dictionary input, so dictionary records currently imply a libzstd dependency
 or additional decoder work.

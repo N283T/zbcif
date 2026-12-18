@@ -32,7 +32,7 @@ pub const Issue = enum {
     other_local_confidence,
 };
 
-pub const issue_count = @typeInfo(Issue).@"enum".fields.len;
+pub const issue_count = @typeInfo(Issue).@"enum".field_names.len;
 
 pub const FeatureGroup = enum {
     structural_recipe,
@@ -68,19 +68,19 @@ pub const Report = struct {
     /// predicate failures, including extra atom-site columns, remain fatal.
     pub fn eligibleForArchive(self: Report) bool {
         for (self.issues, 0..) |issue_total, index| {
-            if (index == @intFromEnum(Issue.unknown_category) or
-                index == @intFromEnum(Issue.other_local_confidence)) continue;
+            if (index == @backingInt(Issue.unknown_category) or
+                index == @backingInt(Issue.other_local_confidence)) continue;
             if (issue_total != 0) return false;
         }
         return true;
     }
 
     pub fn count(self: Report, issue: Issue) usize {
-        return self.issues[@intFromEnum(issue)];
+        return self.issues[@backingInt(issue)];
     }
 
     fn add(self: *Report, issue: Issue) void {
-        self.issues[@intFromEnum(issue)] += 1;
+        self.issues[@backingInt(issue)] += 1;
     }
 };
 

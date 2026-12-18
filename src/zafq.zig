@@ -153,7 +153,7 @@ pub fn decode(allocator: std.mem.Allocator, input: []const u8) !Model {
     if (input.len < magic.len + 4) return error.TruncatedZafQ;
     if (!std.mem.eql(u8, input[0..magic.len], &magic)) return error.BadZafQMagic;
     const payload_end = input.len - 4;
-    if (readU32Le(input[payload_end..]) != std.hash.crc.Crc32.hash(input[0..payload_end]))
+    if (readU32Le(input[payload_end..]) != std.hash.Crc32.hash(input[0..payload_end]))
         return error.ZafQChecksumMismatch;
 
     var cursor = Cursor{ .bytes = input[magic.len..payload_end] };
@@ -383,7 +383,7 @@ fn wrap(allocator: std.mem.Allocator, manifest: LossManifest, embedded: []const 
     try appendVaruint(allocator, &output, manifest.history_record_count);
     try appendVaruint(allocator, &output, embedded.len);
     try output.appendSlice(allocator, embedded);
-    try appendU32Le(allocator, &output, std.hash.crc.Crc32.hash(output.items));
+    try appendU32Le(allocator, &output, std.hash.Crc32.hash(output.items));
     return output.toOwnedSlice(allocator);
 }
 
@@ -674,7 +674,7 @@ test "outer decoder rejects an unknown coordinate codec" {
     });
     defer std.testing.allocator.free(encoded);
     encoded[5] = 2;
-    const checksum = std.hash.crc.Crc32.hash(encoded[0 .. encoded.len - 4]);
+    const checksum = std.hash.Crc32.hash(encoded[0 .. encoded.len - 4]);
     inline for (0..4) |index|
         encoded[encoded.len - 4 + index] = @truncate(checksum >> @intCast(index * 8));
     try std.testing.expectError(error.UnsupportedZafQCodec, decode(std.testing.allocator, encoded));
@@ -723,7 +723,7 @@ test "outer decoder rejects noncanonical varuint" {
     forged[9] = 0x81;
     forged[10] = 0;
     @memcpy(forged[11 .. forged.len - 4], encoded[10 .. encoded.len - 4]);
-    const checksum = std.hash.crc.Crc32.hash(forged[0 .. forged.len - 4]);
+    const checksum = std.hash.Crc32.hash(forged[0 .. forged.len - 4]);
     forged[forged.len - 4] = @truncate(checksum);
     forged[forged.len - 3] = @truncate(checksum >> 8);
     forged[forged.len - 2] = @truncate(checksum >> 16);

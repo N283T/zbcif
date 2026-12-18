@@ -260,7 +260,7 @@ pub fn pack(
         try appendString(allocator, &payload, source.id);
         try appendVaruint(allocator, &payload, layout.core_prefix.len);
         try payload.appendSlice(allocator, layout.core_prefix);
-        try payload.append(allocator, @intFromEnum(decoded.base_preset));
+        try payload.append(allocator, @backingInt(decoded.base_preset));
         try appendVaruint(allocator, &payload, decoded.atom_site_index);
         var baseline_frame_size: usize = 0;
 
@@ -294,7 +294,7 @@ pub fn pack(
             }
             try appendVaruint(allocator, &payload, categories.len);
             for (plan) |item| {
-                try payload.append(allocator, @intFromEnum(item.source));
+                try payload.append(allocator, @backingInt(item.source));
                 try appendVaruint(allocator, &payload, item.reference);
             }
             const inline_bcif = try encodeCategories(allocator, "inline", inline_categories[0..inline_count]);
@@ -377,7 +377,7 @@ fn baselineRecordFrameSize(
     try appendString(allocator, &payload, id);
     try appendVaruint(allocator, &payload, core_prefix.len);
     try payload.appendSlice(allocator, core_prefix);
-    try payload.append(allocator, @intFromEnum(base_preset));
+    try payload.append(allocator, @backingInt(base_preset));
     try appendVaruint(allocator, &payload, atom_site_index);
     try appendVaruint(allocator, &payload, categories.len);
     for (categories, 0..) |_, index| {
@@ -462,7 +462,7 @@ pub fn open(allocator: std.mem.Allocator, bytes: []const u8) !View {
     if (readU16(footer[10..]) > minor_version) return error.UnsupportedZafCollectionMinor;
     if (readU32(footer[12..]) != 0) return error.UnsupportedZafCollectionFlags;
     if (readU64(footer[16..]) != bytes.len) return error.ZafCollectionSizeMismatch;
-    if (std.hash.crc.Crc32.hash(footer[0..44]) != readU32(footer[44..]))
+    if (std.hash.Crc32.hash(footer[0..44]) != readU32(footer[44..]))
         return error.ZafCollectionFooterChecksumMismatch;
     const index_offset = castCount(readU64(footer[24..])) catch return error.ZafCollectionSizeOverflow;
     const index_size = castCount(readU64(footer[32..])) catch return error.ZafCollectionSizeOverflow;
@@ -857,7 +857,7 @@ fn appendIndexPayload(
         try appendU64(allocator, &record_blob, record.frame_size);
         try appendU32(allocator, &record_blob, record.payload_crc);
         try record_blob.append(allocator, record.profile);
-        try record_blob.append(allocator, @intFromEnum(record.wire_preset));
+        try record_blob.append(allocator, @backingInt(record.wire_preset));
         try appendU16(allocator, &record_blob, record.effective_omissions);
         try appendU32(allocator, &record_blob, record.chains);
         try appendU64(allocator, &record_blob, record.residues);
@@ -873,7 +873,7 @@ fn appendPrologue(allocator: std.mem.Allocator, output: *std.ArrayList(u8)) !voi
     try appendU16(allocator, output, minor_version);
     try appendU32(allocator, output, 0);
     try appendU32(allocator, output, prologue_size);
-    try appendU32(allocator, output, std.hash.crc.Crc32.hash(output.items));
+    try appendU32(allocator, output, std.hash.Crc32.hash(output.items));
 }
 
 fn validatePrologue(bytes: []const u8) !void {
@@ -882,7 +882,7 @@ fn validatePrologue(bytes: []const u8) !void {
     if (readU16(bytes[10..]) > minor_version) return error.UnsupportedZafCollectionMinor;
     if (readU32(bytes[12..]) != 0 or readU32(bytes[16..]) != prologue_size)
         return error.UnsupportedZafCollectionHeader;
-    if (std.hash.crc.Crc32.hash(bytes[0..20]) != readU32(bytes[20..]))
+    if (std.hash.Crc32.hash(bytes[0..20]) != readU32(bytes[20..]))
         return error.ZafCollectionHeaderChecksumMismatch;
 }
 
@@ -893,16 +893,16 @@ fn appendFrame(
     payload: []const u8,
 ) !BuiltFrame {
     const offset = output.items.len;
-    try output.append(allocator, @intFromEnum(frame_type));
+    try output.append(allocator, @backingInt(frame_type));
     try output.append(allocator, 0);
     try appendU16(allocator, output, 0);
     try appendU32(allocator, output, frame_header_size);
     try appendU64(allocator, output, payload.len);
     try appendU64(allocator, output, payload.len);
     try appendU32(allocator, output, 0);
-    try appendU32(allocator, output, std.hash.crc.Crc32.hash(output.items[offset..]));
+    try appendU32(allocator, output, std.hash.Crc32.hash(output.items[offset..]));
     try output.appendSlice(allocator, payload);
-    const payload_crc = std.hash.crc.Crc32.hash(payload);
+    const payload_crc = std.hash.Crc32.hash(payload);
     try appendU32(allocator, output, payload_crc);
     return .{ .offset = offset, .size = output.items.len - offset, .payload_crc = payload_crc };
 }
@@ -911,11 +911,11 @@ fn parseFrame(bytes: []const u8, offset: usize, expected: FrameType, upper_bound
     if (offset > upper_bound or frame_header_size > upper_bound - offset)
         return error.TruncatedZafCollectionFrame;
     const header = bytes[offset .. offset + frame_header_size];
-    if (header[0] != @intFromEnum(expected)) return error.UnexpectedZafCollectionFrame;
+    if (header[0] != @backingInt(expected)) return error.UnexpectedZafCollectionFrame;
     if (header[1] != 0 or readU16(header[2..]) != 0 or readU32(header[4..]) != frame_header_size or
         readU32(header[24..]) != 0)
         return error.UnsupportedZafCollectionFrame;
-    if (std.hash.crc.Crc32.hash(header[0..28]) != readU32(header[28..]))
+    if (std.hash.Crc32.hash(header[0..28]) != readU32(header[28..]))
         return error.ZafCollectionFrameHeaderChecksumMismatch;
     const stored_size = try castCount(readU64(header[8..]));
     const logical_size = try castCount(readU64(header[16..]));
@@ -925,7 +925,7 @@ fn parseFrame(bytes: []const u8, offset: usize, expected: FrameType, upper_bound
     if (frame_size > upper_bound - offset) return error.TruncatedZafCollectionFrame;
     const payload = bytes[offset + frame_header_size .. offset + frame_header_size + stored_size];
     const payload_crc = readU32(bytes[offset + frame_header_size + stored_size ..]);
-    if (std.hash.crc.Crc32.hash(payload) != payload_crc)
+    if (std.hash.Crc32.hash(payload) != payload_crc)
         return error.ZafCollectionFramePayloadChecksumMismatch;
     return .{ .frame_offset = offset, .frame_size = frame_size, .payload = payload, .payload_crc = payload_crc };
 }
@@ -941,7 +941,7 @@ fn appendFooter(allocator: std.mem.Allocator, output: *std.ArrayList(u8), index:
     try appendU64(allocator, output, index.offset);
     try appendU64(allocator, output, index.size);
     try appendU32(allocator, output, index.payload_crc);
-    try appendU32(allocator, output, std.hash.crc.Crc32.hash(output.items[start..]));
+    try appendU32(allocator, output, std.hash.Crc32.hash(output.items[start..]));
 }
 
 fn validateDirectoryFrameBounds(offset: u64, size: u64, index_offset: usize) !void {
@@ -1314,7 +1314,7 @@ test "collection preserves custom and legacy minimal wire policy" {
     legacy[9] = @truncate(zaf.minimal_omissions_legacy);
     legacy[10] = @truncate(zaf.minimal_omissions_legacy >> 8);
     const checksum_offset = legacy.len - 4;
-    const checksum = std.hash.crc.Crc32.hash(legacy[0..checksum_offset]);
+    const checksum = std.hash.Crc32.hash(legacy[0..checksum_offset]);
     inline for (0..4) |index| legacy[checksum_offset + index] = @truncate(checksum >> @intCast(index * 8));
 
     const inputs = [_]Input{ .{ .bytes = custom }, .{ .bytes = legacy } };
@@ -1422,10 +1422,10 @@ fn rewriteIndexChecksums(bytes: []u8) void {
     const stored_size: usize = @intCast(readU64(bytes[index_offset + 8 ..]));
     const payload_start = index_offset + frame_header_size;
     const payload_end = payload_start + stored_size;
-    const payload_crc = std.hash.crc.Crc32.hash(bytes[payload_start..payload_end]);
+    const payload_crc = std.hash.Crc32.hash(bytes[payload_start..payload_end]);
     writeU32(bytes[payload_end .. payload_end + 4], payload_crc);
     writeU32(bytes[footer_offset + 40 .. footer_offset + 44], payload_crc);
-    writeU32(bytes[footer_offset + 44 ..], std.hash.crc.Crc32.hash(bytes[footer_offset .. footer_offset + 44]));
+    writeU32(bytes[footer_offset + 44 ..], std.hash.Crc32.hash(bytes[footer_offset .. footer_offset + 44]));
 }
 
 fn writeU32(bytes: []u8, value: u32) void {
