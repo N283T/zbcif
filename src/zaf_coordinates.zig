@@ -1,5 +1,5 @@
 const std = @import("std");
-const model = @import("document.zig");
+const model = @import("zbiokit_bcif").document;
 const profile = @import("zaf_profile.zig");
 
 pub const Predictor = enum { raw, axis_delta, axis_delta2 };

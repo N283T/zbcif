@@ -6,7 +6,7 @@
 //! indices losslessly. Nothing here changes `zaf.zig` or its coordinate bytes.
 
 const std = @import("std");
-const model = @import("document.zig");
+const model = @import("zbiokit_bcif").document;
 const profile = @import("zaf_profile.zig");
 const coordinates = @import("zaf_coordinates.zig");
 

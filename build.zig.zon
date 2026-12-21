@@ -3,6 +3,11 @@
     .version = "0.3.0-alpha.1",
     .fingerprint = 0xbe105101d7f7785f,
     .minimum_zig_version = "0.17.1",
-    .dependencies = .{},
+    .dependencies = .{
+        .zbiokit_commons = .{
+            .url = "git+https://github.com/N283T/zbiokit-commons.git?ref=v0.3.0#518731673d8f33cc4da0f37cb9b78e77f3bc4580",
+            .hash = "zbiokit_commons-0.3.0-lQwT3pBwCQA9wJQ9NqPKIBnaenn1HB_fm7YwhyD5MhG9",
+        },
+    },
     .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "scripts", "test-data", "README.md", "CHANGELOG.md" },
 }

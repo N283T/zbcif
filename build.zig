@@ -4,9 +4,17 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    const commons = b.dependency("zbiokit_commons", .{
+        .target = target,
+        .optimize = optimize,
+    });
+
     const library = b.addModule("zbcif", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .imports = &.{
+            .{ .name = "zbiokit_bcif", .module = commons.module("bcif") },
+        },
     });
 
     const exe = b.addExecutable(.{

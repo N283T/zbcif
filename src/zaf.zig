@@ -1,10 +1,11 @@
 const std = @import("std");
 const Io = std.Io;
-const model = @import("document.zig");
+const zbiokit_bcif = @import("zbiokit_bcif");
+const model = zbiokit_bcif.document;
 const coordinates = @import("zaf_coordinates.zig");
 const profile = @import("zaf_profile.zig");
-const bcif = @import("bcif.zig");
-const bcif_reader = @import("bcif_reader.zig");
+const bcif = zbiokit_bcif.encode_mod;
+const bcif_reader = zbiokit_bcif.decode_mod;
 const mmcif = @import("mmcif.zig");
 const mmcif_writer = @import("mmcif_writer.zig");
 

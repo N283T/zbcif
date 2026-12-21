@@ -1,5 +1,5 @@
 const std = @import("std");
-const model = @import("document.zig");
+const model = @import("zbiokit_bcif").document;
 
 pub const EncodeError = error{
     EmptyDocument,

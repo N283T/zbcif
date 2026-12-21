@@ -1,5 +1,5 @@
 const std = @import("std");
-const bcif_reader = @import("bcif_reader.zig");
+const bcif_reader = @import("zbiokit_bcif").decode_mod;
 const compression = @import("compression.zig");
 const mmcif = @import("mmcif.zig");
 const zaf = @import("zaf.zig");

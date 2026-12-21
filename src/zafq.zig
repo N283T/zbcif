@@ -7,8 +7,9 @@
 //! rounding and validation is integer-only.
 
 const std = @import("std");
-const document = @import("document.zig");
-const bcif_reader = @import("bcif_reader.zig");
+const zbiokit_bcif = @import("zbiokit_bcif");
+const document = zbiokit_bcif.document;
+const bcif_reader = zbiokit_bcif.decode_mod;
 const mmcif = @import("mmcif.zig");
 const profile = @import("zaf_profile.zig");
 const coordinates = @import("zaf_coordinates.zig");
