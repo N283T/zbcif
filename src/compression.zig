@@ -18,11 +18,45 @@ pub fn gunzipAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
     return gunzipAllocLimit(allocator, input, default_decompressed_limit);
 }
 
+const gzip_magic = [2]u8{ 0x1f, 0x8b };
+
 pub fn gunzipAllocLimit(allocator: std.mem.Allocator, input: []const u8, limit: usize) ![]u8 {
     var source: Io.Reader = .fixed(input);
     var history: [flate.max_window_len]u8 = undefined;
-    var decompressor: flate.Decompress = .init(&source, .gzip, &history);
-    return readRemainingAlloc(allocator, &decompressor.reader, limit);
+    var output: std.ArrayList(u8) = .empty;
+    errdefer output.deinit(allocator);
+
+    while (true) {
+        var decompressor: flate.Decompress = .init(&source, .gzip, &history);
+        var crc = std.hash.Crc32.init();
+        const member_start = output.items.len;
+
+        var buffer: [64 * 1024]u8 = undefined;
+        while (true) {
+            const count = try decompressor.reader.readSliceShort(&buffer);
+            if (count > limit -| output.items.len) return error.DecompressedTooLarge;
+            crc.update(buffer[0..count]);
+            try output.appendSlice(allocator, buffer[0..count]);
+            if (count != buffer.len) break;
+        }
+
+        const meta = decompressor.container_metadata.gzip;
+        if (crc.final() != meta.crc) return error.WrongGzipChecksum;
+        if (@as(u32, @truncate(output.items.len - member_start)) != meta.count) return error.WrongGzipSize;
+
+        const peeked = source.peek(gzip_magic.len) catch |err| switch (err) {
+            error.EndOfStream => {
+                if (source.bufferedLen() == 0) break;
+                return error.TrailingGzipData;
+            },
+            error.ReadFailed => return error.ReadFailed,
+        };
+        if (!std.mem.eql(u8, peeked[0..gzip_magic.len], &gzip_magic)) {
+            return error.TrailingGzipData;
+        }
+    }
+
+    return output.toOwnedSlice(allocator);
 }
 
 pub fn unzstdAlloc(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
@@ -64,6 +98,19 @@ test "gzip round trip" {
         error.DecompressedTooLarge,
         gunzipAllocLimit(std.testing.allocator, compressed, input.len - 1),
     );
+
+    // Corrupted CRC32 must be rejected.
+    var bad_crc = try std.testing.allocator.dupe(u8, compressed);
+    defer std.testing.allocator.free(bad_crc);
+    bad_crc[bad_crc.len - 8] ^= 0xff;
+    try std.testing.expectError(error.WrongGzipChecksum, gunzipAlloc(std.testing.allocator, bad_crc));
+
+    // Concatenated multi-member gzip must be decoded completely.
+    const doubled = try std.mem.concat(std.testing.allocator, u8, &.{ compressed, compressed });
+    defer std.testing.allocator.free(doubled);
+    const restored2 = try gunzipAlloc(std.testing.allocator, doubled);
+    defer std.testing.allocator.free(restored2);
+    try std.testing.expectEqualStrings(input ++ input, restored2);
 }
 
 test "zstd decompression" {
