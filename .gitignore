@@ -13,3 +13,5 @@ results/
 # Python validation helpers
 __pycache__/
 *.pyc
+
+zig-pkg/
