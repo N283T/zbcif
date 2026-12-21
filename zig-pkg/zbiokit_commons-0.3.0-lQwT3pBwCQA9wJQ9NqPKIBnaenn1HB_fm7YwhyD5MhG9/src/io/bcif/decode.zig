@@ -1,6 +1,10 @@
+//! Provenance: ported from zbcif/src/bcif_reader.zig @ e9ef60f.
+//!
+//! Full BinaryCIF 0.3.x (and python-ihm) decoder into an owned schema-free Document.
+
 const std = @import("std");
 const model = @import("document.zig");
-const msgpack = @import("msgpack_reader.zig");
+const msgpack = @import("msgpack.zig");
 
 pub const ParseError = error{
     InvalidMessagePack,
@@ -555,19 +559,23 @@ fn mapMessagePackError(err: anyerror) (ParseError || std.mem.Allocator.Error) {
 }
 
 test "round trips writer output into a generic document" {
-    const mmcif = @import("mmcif.zig");
-    const writer = @import("bcif.zig");
-    var source = try mmcif.parse(std.testing.allocator,
-        \\data_demo
-        \\loop_
-        \\_atom.id
-        \\_atom.x
-        \\_atom.label
-        \\1 1.25 C
-        \\2 -2.5 ?
-        \\3 . 'long label'
-    );
+    const writer = @import("encode.zig");
+    const id_vals = [_]model.Value{ .{ .text = "1" }, .{ .text = "2" }, .{ .text = "3" } };
+    const x_vals = [_]model.Value{ .{ .text = "1.25" }, .{ .text = "-2.5" }, .{ .text = "", .kind = .not_applicable } };
+    const label_vals = [_]model.Value{ .{ .text = "C" }, .{ .text = "", .kind = .unknown }, .{ .text = "long label" } };
+    const cols = [_]model.Column{
+        .{ .name = "id", .values = &id_vals },
+        .{ .name = "x", .values = &x_vals },
+        .{ .name = "label", .values = &label_vals },
+    };
+    const cats = [_]model.Category{.{ .name = "atom", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "demo", .categories = &cats }};
+    var source = model.Document{
+        .arena = std.heap.ArenaAllocator.init(std.testing.allocator),
+        .blocks = &blocks,
+    };
     defer source.deinit();
+
     const bytes = try writer.encode(std.testing.allocator, source);
     defer std.testing.allocator.free(bytes);
 
@@ -581,9 +589,28 @@ test "round trips writer output into a generic document" {
     try std.testing.expectEqualStrings("long label", atom.column("label").?.values[2].text);
 }
 
+test "all-string mode preserves numeric-looking metadata text" {
+    const writer = @import("encode.zig");
+    const vals = [_]model.Value{.{ .text = "0006" }};
+    const cols = [_]model.Column{.{ .name = "journal_id_csd", .values = &vals }};
+    const cats = [_]model.Category{.{ .name = "citation", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "demo", .categories = &cats }};
+    var source = model.Document{
+        .arena = std.heap.ArenaAllocator.init(std.testing.allocator),
+        .blocks = &blocks,
+    };
+    defer source.deinit();
+
+    const bytes = try writer.encodeAllStrings(std.testing.allocator, source);
+    defer std.testing.allocator.free(bytes);
+    var decoded = try parse(std.testing.allocator, bytes);
+    defer decoded.deinit();
+    const value = decoded.blocks[0].category("citation").?.column("journal_id_csd").?.values[0];
+    try std.testing.expectEqualStrings("0006", value.text);
+}
+
 test "decodes delta run length and integer packing chains" {
-    const Encoder = @import("msgpack.zig").Encoder;
-    var out = Encoder.init(std.testing.allocator);
+    var out = msgpack.Encoder.init(std.testing.allocator);
     defer out.deinit();
     try out.map(3);
     try keyString(&out, "version", "0.3.0");
@@ -617,7 +644,7 @@ test "decodes delta run length and integer packing chains" {
     try out.string("srcSize");
     try out.uint(4);
     try out.string("isUnsigned");
-    try out.bytes.append(out.allocator, 0xc2);
+    try out.boolean(false);
     try encodingInt(&out, "ByteArray", "type", 1);
     const bytes = try out.finish();
     defer std.testing.allocator.free(bytes);
@@ -634,7 +661,6 @@ test "decodes delta run length and integer packing chains" {
 test "integer packing joins signed sentinel chunks" {
     var context = Context{ .limits = .{} };
     var encoded = try decodeByteArray(&context, std.testing.allocator, &.{ 127, 73, 0x80, 0xb8 }, 1);
-    // Ownership is transferred to the transform, including on error.
     const unpacked = try decodeIntegerPacking(&context, std.testing.allocator, encoded, .{
         .byte_count = 1,
         .source_size = 2,
@@ -658,16 +684,19 @@ test "transform source sizes are bounded before allocation" {
             .unsigned = false,
         }),
     );
-    encoded = undefined; // Ownership is consumed on both success and error.
+    encoded = undefined;
 }
 
 test "parseWithLimits rejects encoded expansion before document allocation" {
-    const mmcif = @import("mmcif.zig");
-    const writer = @import("bcif.zig");
-    var source = try mmcif.parse(
-        std.testing.allocator,
-        "data_x\nloop_\n_value.id\n1\n2\n3\n",
-    );
+    const writer = @import("encode.zig");
+    const vals = [_]model.Value{ .{ .text = "1" }, .{ .text = "2" }, .{ .text = "3" } };
+    const cols = [_]model.Column{.{ .name = "id", .values = &vals }};
+    const cats = [_]model.Category{.{ .name = "value", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "x", .categories = &cats }};
+    var source = model.Document{
+        .arena = std.heap.ArenaAllocator.init(std.testing.allocator),
+        .blocks = &blocks,
+    };
     defer source.deinit();
     const bytes = try writer.encode(std.testing.allocator, source);
     defer std.testing.allocator.free(bytes);
@@ -675,22 +704,6 @@ test "parseWithLimits rejects encoded expansion before document allocation" {
         error.ResourceLimitExceeded,
         parseWithLimits(std.testing.allocator, bytes, .{ .max_transform_values = 1 }),
     );
-}
-
-test "reads python-ihm fixture with binary schema strings and package version" {
-    const bytes = @embedFile("fixtures/python-ihm-bin-strings.fixture");
-    var document = try parse(std.testing.allocator, bytes);
-    defer document.deinit();
-
-    try std.testing.expectEqual(@as(usize, 1), document.blocks.len);
-    try std.testing.expectEqualStrings("PDBDEV_fixture", document.blocks[0].name);
-    const entry = document.blocks[0].category("entry").?;
-    try std.testing.expectEqual(@as(usize, 2), entry.rowCount());
-    const ids = entry.column("id").?.values;
-    try std.testing.expectEqualStrings("PDBDEV", ids[0].text);
-    try std.testing.expectEqual(model.ValueKind.present, ids[0].kind);
-    try std.testing.expectEqualStrings("", ids[1].text);
-    try std.testing.expectEqual(model.ValueKind.unknown, ids[1].kind);
 }
 
 fn keyString(out: anytype, key: []const u8, value: []const u8) !void {

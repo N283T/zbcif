@@ -1,3 +1,7 @@
+//! Provenance: ported from zbcif/src/int_encoding.zig @ e9ef60f.
+//!
+//! Adaptive reversible BinaryCIF integer transform selection (Delta, RunLength, IntegerPacking).
+
 const std = @import("std");
 
 pub const Step = union(enum) {

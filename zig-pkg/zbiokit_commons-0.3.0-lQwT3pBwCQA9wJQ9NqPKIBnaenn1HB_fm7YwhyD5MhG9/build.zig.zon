@@ -1,0 +1,14 @@
+.{
+    .name = .zbiokit_commons,
+    .version = "0.3.0",
+    .fingerprint = 0xed361c04de130c95,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+    },
+}

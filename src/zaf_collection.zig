@@ -1,7 +1,8 @@
 const std = @import("std");
-const model = @import("document.zig");
-const bcif = @import("bcif.zig");
-const bcif_reader = @import("bcif_reader.zig");
+const zbiokit_bcif = @import("zbiokit_bcif");
+const model = zbiokit_bcif.document;
+const bcif = zbiokit_bcif.encode_mod;
+const bcif_reader = zbiokit_bcif.decode_mod;
 const compression = @import("compression.zig");
 const zaf = @import("zaf.zig");
 

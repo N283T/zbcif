@@ -1,3 +1,7 @@
+//! Provenance: ported from zbcif/src/document.zig @ e9ef60f.
+//!
+//! Schema-independent CIF/BinaryCIF document model.
+
 const std = @import("std");
 
 pub const ValueKind = enum {

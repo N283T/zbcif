@@ -1,3 +1,7 @@
+//! Provenance: ported from zbcif/src/bcif.zig @ e9ef60f.
+//!
+//! BinaryCIF 0.3.0 encoder with adaptive integer/fixed-point and StringArray compression.
+
 const std = @import("std");
 const model = @import("document.zig");
 const Msgpack = @import("msgpack.zig").Encoder;
@@ -5,34 +9,39 @@ const int_encoding = @import("int_encoding.zig");
 
 pub const EncodeError = error{ ColumnTooLarge, InconsistentRowCount, InvalidUtf8 };
 
+pub const Options = struct {
+    all_strings: bool = false,
+    encoder: []const u8 = "zbiokit-commons 0.3.0",
+};
+
 /// Encode a document as BinaryCIF 0.3.0.
 ///
 /// Integer and exact fixed-point columns use adaptive BinaryCIF integer
 /// transforms; other columns use dictionary encoded StringArray values.
 pub fn encode(allocator: std.mem.Allocator, document: model.Document) (EncodeError || std.mem.Allocator.Error)![]u8 {
-    return encodeWithColumnMode(allocator, document, false);
+    return encodeWithOptions(allocator, document, .{});
 }
 
 /// Encode every present value as a StringArray token. This is useful for an
 /// opaque semantic payload whose numeric-looking text must remain byte-exact.
 pub fn encodeAllStrings(allocator: std.mem.Allocator, document: model.Document) (EncodeError || std.mem.Allocator.Error)![]u8 {
-    return encodeWithColumnMode(allocator, document, true);
+    return encodeWithOptions(allocator, document, .{ .all_strings = true });
 }
 
-fn encodeWithColumnMode(
+pub fn encodeWithOptions(
     allocator: std.mem.Allocator,
     document: model.Document,
-    all_strings: bool,
+    options: Options,
 ) (EncodeError || std.mem.Allocator.Error)![]u8 {
     var out = Msgpack.init(allocator);
     errdefer out.deinit();
 
     try out.map(3);
     try keyString(&out, "version", "0.3.0");
-    try keyString(&out, "encoder", "zbcif 0.1.0");
+    try keyString(&out, "encoder", options.encoder);
     try out.string("dataBlocks");
     try out.array(document.blocks.len);
-    for (document.blocks) |block| try encodeBlock(allocator, &out, block, all_strings);
+    for (document.blocks) |block| try encodeBlock(allocator, &out, block, options.all_strings);
     return out.finish();
 }
 
@@ -203,14 +212,6 @@ fn encodedStringData(allocator: std.mem.Allocator, out: *Msgpack, indices: []con
     try integerEncodingArray(out, encoded_indices, null);
 }
 
-fn encodedByteData(out: *Msgpack, bytes: []const u8, type_code: u8) !void {
-    try out.map(2);
-    try out.string("data");
-    try out.binary(bytes);
-    try out.string("encoding");
-    try byteArrayEncoding(out, type_code);
-}
-
 fn encodedIntegerData(out: *Msgpack, encoded: int_encoding.Result, fixed_places: ?u8) !void {
     try out.map(2);
     try out.string("data");
@@ -258,11 +259,6 @@ fn integerEncodingArray(out: *Msgpack, encoded: int_encoding.Result, fixed_place
         },
     };
     try byteArrayEncodingItem(out, encoded.byte_array_type);
-}
-
-fn byteArrayEncoding(out: *Msgpack, type_code: u8) !void {
-    try out.array(1);
-    try byteArrayEncodingItem(out, type_code);
 }
 
 fn byteArrayEncodingItem(out: *Msgpack, type_code: u8) !void {
@@ -373,16 +369,25 @@ fn keyString(out: *Msgpack, key: []const u8, value: []const u8) !void {
     try out.string(value);
 }
 
-fn appendI32Le(allocator: std.mem.Allocator, bytes: *std.ArrayList(u8), value: i32) !void {
-    var buffer: [4]u8 = undefined;
-    std.mem.writeInt(i32, &buffer, value, .little);
-    try bytes.appendSlice(allocator, &buffer);
+fn makeTestDoc(blocks: []const model.DataBlock) model.Document {
+    return .{
+        .arena = std.heap.ArenaAllocator.init(std.testing.allocator),
+        .blocks = blocks,
+    };
 }
 
 test "encodes a document as a BinaryCIF MessagePack container" {
-    const mmcif = @import("mmcif.zig");
-    var document = try mmcif.parse(std.testing.allocator, "data_demo\nloop_\n_atom_site.id\n_atom_site.type_symbol\n1 C\n2 ?\n");
+    const id_vals = [_]model.Value{ .{ .text = "1" }, .{ .text = "2" } };
+    const sym_vals = [_]model.Value{ .{ .text = "C" }, .{ .text = "", .kind = .unknown } };
+    const cols = [_]model.Column{
+        .{ .name = "id", .values = &id_vals },
+        .{ .name = "type_symbol", .values = &sym_vals },
+    };
+    const cats = [_]model.Category{.{ .name = "atom_site", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "demo", .categories = &cats }};
+    var document = makeTestDoc(&blocks);
     defer document.deinit();
+
     const bytes = try encode(std.testing.allocator, document);
     defer std.testing.allocator.free(bytes);
 
@@ -393,45 +398,33 @@ test "encodes a document as a BinaryCIF MessagePack container" {
     try std.testing.expect(std.mem.indexOf(u8, bytes, "FixedPoint") == null);
 }
 
-test "uses exact fixed-point encoding for plain decimal columns" {
-    const mmcif = @import("mmcif.zig");
-    var document = try mmcif.parse(std.testing.allocator, "data_demo\nloop_\n_atom_site.Cartn_x\n1.25\n-2.5\n?\n");
+test "uses exact fixed-point encoding for plain decimal and mixed integer/decimal columns" {
+    const x_vals = [_]model.Value{
+        .{ .text = "1" },
+        .{ .text = "1.25" },
+        .{ .text = "-2.5" },
+        .{ .text = "", .kind = .unknown },
+    };
+    const cols = [_]model.Column{.{ .name = "Cartn_x", .values = &x_vals }};
+    const cats = [_]model.Category{.{ .name = "atom_site", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "demo", .categories = &cats }};
+    var document = makeTestDoc(&blocks);
     defer document.deinit();
-    const bytes = try encode(std.testing.allocator, document);
-    defer std.testing.allocator.free(bytes);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "FixedPoint") != null);
-}
 
-test "uses exact fixed-point encoding for mixed integer and decimal values" {
-    const mmcif = @import("mmcif.zig");
-    var document = try mmcif.parse(std.testing.allocator, "data_demo\nloop_\n_value.x\n1\n1.25\n-2\n");
-    defer document.deinit();
     const bytes = try encode(std.testing.allocator, document);
     defer std.testing.allocator.free(bytes);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "FixedPoint") != null);
 }
 
 test "does not classify CIF symmetry codes as integers" {
-    const mmcif = @import("mmcif.zig");
-    var document = try mmcif.parse(std.testing.allocator, "data_demo\nloop_\n_struct_conn.ptnr1_symmetry\n1_555\n2_666\n");
+    const sym_vals = [_]model.Value{ .{ .text = "1_555" }, .{ .text = "2_666" } };
+    const cols = [_]model.Column{.{ .name = "ptnr1_symmetry", .values = &sym_vals }};
+    const cats = [_]model.Category{.{ .name = "struct_conn", .columns = &cols }};
+    const blocks = [_]model.DataBlock{.{ .name = "demo", .categories = &cats }};
+    var document = makeTestDoc(&blocks);
     defer document.deinit();
+
     const bytes = try encode(std.testing.allocator, document);
     defer std.testing.allocator.free(bytes);
     try std.testing.expect(std.mem.indexOf(u8, bytes, "StringArray") != null);
-}
-
-test "all-string mode preserves numeric-looking metadata text" {
-    const mmcif = @import("mmcif.zig");
-    const reader = @import("bcif_reader.zig");
-    var source = try mmcif.parse(
-        std.testing.allocator,
-        "data_demo\nloop_\n_citation.journal_id_csd\n'0006'\n",
-    );
-    defer source.deinit();
-    const bytes = try encodeAllStrings(std.testing.allocator, source);
-    defer std.testing.allocator.free(bytes);
-    var decoded = try reader.parse(std.testing.allocator, bytes);
-    defer decoded.deinit();
-    const value = decoded.blocks[0].category("citation").?.column("journal_id_csd").?.values[0];
-    try std.testing.expectEqualStrings("0006", value.text);
 }

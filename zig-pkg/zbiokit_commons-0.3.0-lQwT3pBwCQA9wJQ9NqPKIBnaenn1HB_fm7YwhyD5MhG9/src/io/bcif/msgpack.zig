@@ -1,3 +1,7 @@
+//! Provenance: merged from zbcif/src/msgpack.zig and zbcif/src/msgpack_reader.zig @ e9ef60f.
+//!
+//! Minimal, WASM-safe, DoS-bounded MessagePack encoder and reader for BinaryCIF containers.
+
 const std = @import("std");
 
 pub const Error = error{
@@ -43,6 +47,32 @@ pub const Value = union(enum) {
             if (std.mem.eql(u8, key, name)) return pair.value;
         }
         return null;
+    }
+
+    pub fn text(self: Value) ?[]const u8 {
+        return switch (self) {
+            .string => |s| s,
+            .binary => |s| s,
+            else => null,
+        };
+    }
+
+    pub fn number(self: Value) ?f64 {
+        return switch (self) {
+            .float => |v| v,
+            .integer => |v| @floatFromInt(v),
+            .unsigned => |v| @floatFromInt(v),
+            else => null,
+        };
+    }
+
+    pub fn asI64(self: Value) ?i64 {
+        return switch (self) {
+            .integer => |v| v,
+            .unsigned => |v| std.math.cast(i64, v),
+            .float => |v| if (std.math.isFinite(v) and @abs(v) < 9e15) @intFromFloat(v) else null,
+            else => null,
+        };
     }
 
     /// Free array/map storage recursively. Borrowed string and binary payloads
@@ -139,6 +169,7 @@ pub const Reader = struct {
     }
 
     fn readArray(self: *Reader, length: usize, depth: usize) !Value {
+        if (length > self.input.len -| self.position) return error.UnexpectedEndOfInput;
         try self.reserveContainerItems(length);
         const values = try self.allocator.alloc(Value, length);
         var initialized: usize = 0;
@@ -151,6 +182,7 @@ pub const Reader = struct {
     }
 
     fn readMap(self: *Reader, length: usize, depth: usize) !Value {
+        if (length > (self.input.len -| self.position) / 2) return error.UnexpectedEndOfInput;
         try self.reserveContainerItems(length);
         const pairs = try self.allocator.alloc(Pair, length);
         var initialized: usize = 0;
@@ -200,6 +232,135 @@ pub const Reader = struct {
     }
 };
 
+/// Minimal MessagePack encoder for the BinaryCIF container types.
+pub const Encoder = struct {
+    allocator: std.mem.Allocator,
+    bytes: std.ArrayList(u8) = .empty,
+
+    pub fn init(allocator: std.mem.Allocator) Encoder {
+        return .{ .allocator = allocator };
+    }
+
+    pub fn deinit(self: *Encoder) void {
+        self.bytes.deinit(self.allocator);
+    }
+
+    pub fn finish(self: *Encoder) std.mem.Allocator.Error![]u8 {
+        return self.bytes.toOwnedSlice(self.allocator);
+    }
+
+    pub fn map(self: *Encoder, len: usize) !void {
+        if (len <= 15) return self.byte(0x80 | @as(u8, @intCast(len)));
+        if (len <= std.math.maxInt(u16)) {
+            try self.byte(0xde);
+            return self.beInt(u16, @intCast(len));
+        }
+        try self.byte(0xdf);
+        try self.beInt(u32, @intCast(len));
+    }
+
+    pub fn array(self: *Encoder, len: usize) !void {
+        if (len <= 15) return self.byte(0x90 | @as(u8, @intCast(len)));
+        if (len <= std.math.maxInt(u16)) {
+            try self.byte(0xdc);
+            return self.beInt(u16, @intCast(len));
+        }
+        try self.byte(0xdd);
+        try self.beInt(u32, @intCast(len));
+    }
+
+    pub fn string(self: *Encoder, value: []const u8) !void {
+        try self.stringHeader(value.len);
+        try self.bytes.appendSlice(self.allocator, value);
+    }
+
+    pub fn stringWithPrefix(self: *Encoder, prefix: []const u8, value: []const u8) !void {
+        try self.stringHeader(prefix.len + value.len);
+        try self.bytes.appendSlice(self.allocator, prefix);
+        try self.bytes.appendSlice(self.allocator, value);
+    }
+
+    fn stringHeader(self: *Encoder, len: usize) !void {
+        if (len <= 31) {
+            try self.byte(0xa0 | @as(u8, @intCast(len)));
+        } else if (len <= std.math.maxInt(u8)) {
+            try self.byte(0xd9);
+            try self.byte(@intCast(len));
+        } else if (len <= std.math.maxInt(u16)) {
+            try self.byte(0xda);
+            try self.beInt(u16, @intCast(len));
+        } else {
+            try self.byte(0xdb);
+            try self.beInt(u32, @intCast(len));
+        }
+    }
+
+    pub fn binary(self: *Encoder, value: []const u8) !void {
+        if (value.len <= std.math.maxInt(u8)) {
+            try self.byte(0xc4);
+            try self.byte(@intCast(value.len));
+        } else if (value.len <= std.math.maxInt(u16)) {
+            try self.byte(0xc5);
+            try self.beInt(u16, @intCast(value.len));
+        } else {
+            try self.byte(0xc6);
+            try self.beInt(u32, @intCast(value.len));
+        }
+        try self.bytes.appendSlice(self.allocator, value);
+    }
+
+    pub fn uint(self: *Encoder, value: usize) !void {
+        if (value <= 127) return self.byte(@intCast(value));
+        if (value <= std.math.maxInt(u8)) {
+            try self.byte(0xcc);
+            return self.byte(@intCast(value));
+        }
+        if (value <= std.math.maxInt(u16)) {
+            try self.byte(0xcd);
+            return self.beInt(u16, @intCast(value));
+        }
+        if (value <= std.math.maxInt(u32)) {
+            try self.byte(0xce);
+            return self.beInt(u32, @intCast(value));
+        }
+        try self.byte(0xcf);
+        try self.beInt(u64, @intCast(value));
+    }
+
+    pub fn sint(self: *Encoder, value: i64) !void {
+        if (value >= 0) return self.uint(@intCast(value));
+        if (value >= -32) return self.byte(@bitCast(@as(i8, @intCast(value))));
+        if (value >= std.math.minInt(i8)) {
+            try self.byte(0xd0);
+            return self.byte(@bitCast(@as(i8, @intCast(value))));
+        }
+        if (value >= std.math.minInt(i16)) {
+            try self.byte(0xd1);
+            return self.beInt(i16, @intCast(value));
+        }
+        if (value >= std.math.minInt(i32)) {
+            try self.byte(0xd2);
+            return self.beInt(i32, @intCast(value));
+        }
+        try self.byte(0xd3);
+        try self.beInt(i64, value);
+    }
+
+    pub fn boolean(self: *Encoder, value: bool) !void {
+        try self.byte(if (value) 0xc3 else 0xc2);
+    }
+
+    fn byte(self: *Encoder, value: u8) !void {
+        try self.bytes.append(self.allocator, value);
+    }
+
+    fn beInt(self: *Encoder, comptime T: type, value: T) !void {
+        var buffer: [@sizeOf(T)]u8 = undefined;
+        std.mem.writeInt(T, &buffer, value, .big);
+        try self.bytes.appendSlice(self.allocator, &buffer);
+    }
+};
+
 test "reads the MessagePack subset used by BinaryCIF" {
     // { "x": [true, -2, bin(2)] }
     const input = [_]u8{ 0x81, 0xa1, 'x', 0x93, 0xc3, 0xfe, 0xc4, 0x02, 1, 2 };
@@ -237,7 +398,15 @@ test "container lengths and nesting are bounded before allocation" {
     defer arena.deinit();
     const huge_array = [_]u8{ 0xdd, 0xff, 0xff, 0xff, 0xff };
     var items = Reader.initWithLimits(arena.allocator(), &huge_array, 16, 8);
-    try std.testing.expectError(error.InvalidMessagePack, items.read());
+    try std.testing.expectError(error.UnexpectedEndOfInput, items.read());
+
+    // An array of 20 nils fits in the input bytes, so reserveContainerItems catches it.
+    var valid_20: [23]u8 = @splat(0xc0);
+    valid_20[0] = 0xdc;
+    valid_20[1] = 0x00;
+    valid_20[2] = 0x14;
+    var capped = Reader.initWithLimits(arena.allocator(), &valid_20, 16, 8);
+    try std.testing.expectError(error.InvalidMessagePack, capped.read());
 
     const nested = [_]u8{ 0x91, 0x91, 0x91, 0xc0 };
     var depth = Reader.initWithLimits(arena.allocator(), &nested, 16, 1);
