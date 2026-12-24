@@ -1,5 +1,7 @@
 # zbcif
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25596540.svg)](https://doi.org/10.5281/zenodo.25596540)
+
 Zig implementation of BinaryCIF I/O for ZBioKit (early development).
 
 The intended scope is a standalone CLI and reusable Zig library for reading,
