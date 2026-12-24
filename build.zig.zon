@@ -1,6 +1,6 @@
 .{
     .name = .zbcif,
-    .version = "0.3.0-alpha.1",
+    .version = "0.4.0",
     .fingerprint = 0xbe105101d7f7785f,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
