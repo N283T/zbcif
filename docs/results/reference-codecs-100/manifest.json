@@ -14,29 +14,29 @@
     },
     "protestar": null,
     "zbcif": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/zig-out/bin/zbcif",
+      "path": "./zig-out/bin/zbcif",
       "sha256": "9a6da9fcec9f622272ab5af3d02b3d401de838e0fc89795c7125226cb6cc8be8"
     }
   },
   "codec_sources": {
     "foldcomp": {
       "dirty": false,
-      "path": "/Users/nagaet/ghq/github.com/steineggerlab/foldcomp",
+      "path": "https://github.com/steineggerlab/foldcomp",
       "revision": "fde8aacce30597d6df5a6e2faf8f9504a516336f"
     },
     "pdc": {
       "dirty": true,
-      "path": "/Users/nagaet/ghq/github.com/kad-ecoli/pdc",
+      "path": "https://github.com/kad-ecoli/pdc",
       "revision": "c49393d8b9b9476454cf0f662f349930e635ea4a"
     },
     "pic": {
       "dirty": false,
-      "path": "/Users/nagaet/ghq/github.com/lukestaniscia/PIC",
+      "path": "https://github.com/lukestaniscia/PIC",
       "revision": "fbfc6ffd62eaed86b66e3d997d43eb19e1ffe283"
     },
     "protestar": {
       "dirty": false,
-      "path": "/Users/nagaet/ghq/github.com/refresh-bio/protestar",
+      "path": "https://github.com/refresh-bio/protestar",
       "revision": "6e5a50e7318944c41e8115d1816c943020d82c4e"
     }
   },
@@ -63,27 +63,27 @@
   "report_file": "report.md",
   "reproducibility_files": {
     "benchmark": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-reference-codecs.py",
+      "path": "./scripts/benchmark-reference-codecs.py",
       "sha256": "6fb31596e8f59890b284569bc566797fc66baacdc30913e39d9d52e5560b60e7"
     },
     "bounded_subprocess_support": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/bounded_subprocess.py",
+      "path": "./scripts/bounded_subprocess.py",
       "sha256": "814d515c05e861d2e899db32da12f9f015b8cfcafd1a2feb1eedad763aa91977"
     },
     "external_adapter": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/pdc_pic.py",
+      "path": "./scripts/reference_adapters/pdc_pic.py",
       "sha256": "7d16b30d8216181da1baca27a75a77693695a035fa2a91e9a2483e33f5adf749"
     },
     "foldcomp_adapter": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/reference_adapters/foldcomp.py",
+      "path": "./scripts/reference_adapters/foldcomp.py",
       "sha256": "0d193783176da9fe2627763917e38ff8565f88f1eab1fc61333429fdcabaa57c"
     },
     "rate_distortion_support": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/scripts/benchmark-zaf-rate-distortion.py",
+      "path": "./scripts/benchmark-zaf-rate-distortion.py",
       "sha256": "3e801813c1f018ca54944c15348b6fff9af32a77e1513b44989b329b714e2c3f"
     },
     "schema": {
-      "path": "/Users/nagaet/.codex/worktrees/3609/zbcif/docs/zaf-reference-comparison-v2.schema.json",
+      "path": "./docs/zaf-reference-comparison-v2.schema.json",
       "sha256": "4f63b25d90e44f1e9996c6af20479c380e085e63dcf9f10c1ec35343c4d5c520"
     }
   },

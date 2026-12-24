@@ -6,7 +6,7 @@ Checked on 2026-08-19 before starting `zbcif` implementation.
 
 ### Mol* BinaryCIF
 
-- Local path: `/Users/nagaet/ghq/github.com/molstar/BinaryCIF`
+- Local path: `https://github.com/molstar/BinaryCIF`
 - Remote: `https://github.com/molstar/BinaryCIF`
 - Checked commit: `ce75b24289746edc28dcef9a703afca2c7e74d81`
 - Working tree was clean on `master`.
@@ -21,7 +21,7 @@ Its README points to Mol* and the standalone Mol* `ciftools` project for text CI
 
 ### RCSB py-mmcif
 
-- Local path: `/Users/nagaet/ghq/github.com/rcsb/py-mmcif`
+- Local path: `https://github.com/rcsb/py-mmcif`
 - Remote: `https://github.com/rcsb/py-mmcif`
 - Checked commit: `5e030c223d93e0311a9133672d1c35992b271281`
 - Working tree was clean on `master`.
@@ -30,7 +30,7 @@ This is another locally available reference implementation named by the Mol* Bin
 
 ## Existing BinaryCIF processing in `zsasa`
 
-- Repository: `/Users/nagaet/ghq/github.com/N283T/zsasa`
+- Repository: `https://github.com/N283T/zsasa`
 - Checked commit: `d06392f747bf2aa6224c0752fbdebbe949ca3541`
 - Main implementation: `src/bcif_parser.zig` (2,597 lines at the checked commit)
 - Format detection: `src/format_detect.zig`

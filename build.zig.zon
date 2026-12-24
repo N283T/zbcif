@@ -9,5 +9,5 @@
             .hash = "zbiokit_commons-0.3.0-lQwT3pBwCQA9wJQ9NqPKIBnaenn1HB_fm7YwhyD5MhG9",
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "scripts", "test-data", "README.md", "CHANGELOG.md" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "scripts", "test-data", "README.md", "CHANGELOG.md", "LICENSE" },
 }

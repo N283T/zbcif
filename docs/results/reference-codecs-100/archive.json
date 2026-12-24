@@ -14,7 +14,7 @@
   "environment": {
     "platform": "macOS-26.5.2-arm64; Darwin 25.5.0",
     "uv": {
-      "path": "/Users/nagaet/.nix-profile/bin/uv",
+      "path": "uv",
       "version": "0.11.7",
       "sha256": "94efea7eb612bd50591a8347ba7d284380b22854f9cd439b3ef6c97e1f4d73b6"
     },
